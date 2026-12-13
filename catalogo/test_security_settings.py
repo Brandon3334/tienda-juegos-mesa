@@ -2,9 +2,10 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
-from django.test import SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase, override_settings
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -27,6 +28,10 @@ print(json.dumps({
     "nosniff": settings.SECURE_CONTENT_TYPE_NOSNIFF,
     "x_frame_options": settings.X_FRAME_OPTIONS,
     "mailer_backend": mailer_backend,
+    "data_dir": str(settings.DATA_DIR),
+    "database_path": str(settings.DATABASES["default"]["NAME"]),
+    "media_root": str(settings.MEDIA_ROOT),
+    "proxy_ssl_header": settings.SECURE_PROXY_SSL_HEADER,
 }))
 """
 
@@ -36,6 +41,7 @@ PRODUCTION_ENV = {
     "DJANGO_SECRET_KEY": "test-key-not-for-production-" + ("x" * 64),
     "DJANGO_ALLOWED_HOSTS": "tienda.example.test",
     "DJANGO_CSRF_TRUSTED_ORIGINS": "https://tienda.example.test",
+    "DJANGO_DATA_DIR": str(Path(tempfile.gettempdir()) / "railway-settings-test"),
     "DJANGO_EMAIL_HOST": "smtp.example.test",
 }
 
@@ -70,6 +76,9 @@ class ProductionSettingsTests(SimpleTestCase):
         self.assertFalse(settings["session_cookie_secure"])
         self.assertFalse(settings["csrf_cookie_secure"])
         self.assertFalse(settings["ssl_redirect"])
+        self.assertEqual(settings["data_dir"], str(BASE_DIR))
+        self.assertEqual(settings["database_path"], str(BASE_DIR / "db.sqlite3"))
+        self.assertEqual(settings["media_root"], str(BASE_DIR / "media"))
         self.assertEqual(
             settings["mailer_backend"],
             "django.core.mail.backends.console.EmailBackend",
@@ -134,6 +143,53 @@ class ProductionSettingsTests(SimpleTestCase):
 
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("DJANGO_EMAIL_HOST es obligatorio", result.stderr)
+
+    def test_production_requires_persistent_data_dir(self):
+        invalid_paths = (
+            None,
+            "relative-data",
+            str(BASE_DIR),
+            str(BASE_DIR.parent),
+        )
+
+        for data_dir in invalid_paths:
+            with self.subTest(data_dir=data_dir):
+                environment = dict(PRODUCTION_ENV)
+                if data_dir is None:
+                    environment.pop("DJANGO_DATA_DIR")
+                else:
+                    environment["DJANGO_DATA_DIR"] = data_dir
+
+                result = self.load_settings(environment)
+
+                self.assertNotEqual(result.returncode, 0)
+
+    def test_production_uses_volume_for_database_and_media(self):
+        result = self.load_settings(PRODUCTION_ENV)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        settings = json.loads(result.stdout)
+        self.assertEqual(settings["data_dir"], PRODUCTION_ENV["DJANGO_DATA_DIR"])
+        self.assertEqual(
+            settings["database_path"],
+            str(Path(PRODUCTION_ENV["DJANGO_DATA_DIR"]) / "db.sqlite3"),
+        )
+        self.assertEqual(
+            settings["media_root"],
+            str(Path(PRODUCTION_ENV["DJANGO_DATA_DIR"]) / "media"),
+        )
+        self.assertEqual(
+            settings["proxy_ssl_header"],
+            ["HTTP_X_FORWARDED_PROTO", "https"],
+        )
+
+    @override_settings(SECURE_PROXY_SSL_HEADER=("HTTP_X_FORWARDED_PROTO", "https"))
+    def test_railway_https_forwarded_header_marks_request_secure(self):
+        request = RequestFactory().get(
+            "/", HTTP_X_FORWARDED_PROTO="https"
+        )
+
+        self.assertTrue(request.is_secure())
 
     def test_invalid_host_header_is_rejected(self):
         response = self.client.get("/", HTTP_HOST="not-allowed.example.test")

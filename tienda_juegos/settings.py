@@ -127,6 +127,31 @@ SECURE_HSTS_INCLUDE_SUBDOMAINS = False
 SECURE_HSTS_PRELOAD = False
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
+SECURE_PROXY_SSL_HEADER = (
+    ("HTTP_X_FORWARDED_PROTO", "https") if IS_PRODUCTION else None
+)
+
+if IS_PRODUCTION:
+    _data_dir_value = os.environ.get("DJANGO_DATA_DIR", "").strip()
+    if not _data_dir_value:
+        raise ImproperlyConfigured(
+            "DJANGO_DATA_DIR debe apuntar al volumen persistente en producción."
+        )
+    _data_dir_path = Path(_data_dir_value).expanduser()
+    if not _data_dir_path.is_absolute():
+        raise ImproperlyConfigured("DJANGO_DATA_DIR debe ser una ruta absoluta.")
+    DATA_DIR = _data_dir_path.resolve()
+    _base_dir = BASE_DIR.resolve()
+    if (
+        DATA_DIR == _base_dir
+        or _base_dir in DATA_DIR.parents
+        or DATA_DIR in _base_dir.parents
+    ):
+        raise ImproperlyConfigured(
+            "DJANGO_DATA_DIR debe estar fuera del directorio del proyecto."
+        )
+else:
+    DATA_DIR = BASE_DIR
 
 
 # Application definition
@@ -144,6 +169,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -151,6 +177,8 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+
+WHITENOISE_ALLOW_ALL_ORIGINS = False
 
 ROOT_URLCONF = 'tienda_juegos.urls'
 
@@ -178,7 +206,7 @@ WSGI_APPLICATION = 'tienda_juegos.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+        'NAME': DATA_DIR / 'db.sqlite3',
     }
 }
 
@@ -221,7 +249,16 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = DATA_DIR / "media"
+
+STORAGES = {
+    "default": {
+        "BACKEND": "django.core.files.storage.FileSystemStorage",
+    },
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage",
+    },
+}
 
 
 # Email

@@ -34,6 +34,8 @@ Aplicación web desarrollada con Django para administrar y consultar un catálog
 - Django 6.1.3
 - Django REST Framework 3.18.3
 - Simple JWT 5.5.1
+- Gunicorn 27.0.1
+- WhiteNoise 6.12.0
 - PyJWT 2.15.1
 - SQLite
 - HTML5
@@ -44,6 +46,7 @@ Aplicación web desarrollada con Django para administrar y consultar un catálog
 ## Estructura principal
 
 - `tienda_juegos/`: configuración, URLs y archivos de entrada del proyecto Django.
+- `railway_start.py`: inicialización segura del volumen y arranque de Gunicorn en Railway.
 - `catalogo/`: aplicación principal con modelos, formularios, vistas, administración y pruebas.
 - `catalogo/templates/`: plantillas HTML del catálogo, detalles, pedidos y comprobantes.
 - `catalogo/static/`: hoja de estilos CSS de la aplicación.
@@ -206,15 +209,29 @@ La clave de Django, las credenciales SMTP y cualquier otro valor sensible deben 
 
 En producción, las cookies de sesión y CSRF son `Secure`, se redirige HTTP a HTTPS y se activa HSTS por un año. `SECURE_HSTS_INCLUDE_SUBDOMAINS` y `SECURE_HSTS_PRELOAD` se mantienen desactivados hasta confirmar que todos los subdominios usan HTTPS y que el dominio cumple los requisitos de preload. CSRF y sus validadores siguen activos. El backend de correo de desarrollo escribe en la consola; producción exige un host SMTP y usa SMTP con TLS por defecto.
 
-Los archivos estáticos de aplicaciones se recopilan en `staticfiles/`, ignorada por Git, mediante:
+Los archivos estáticos de aplicaciones se recopilan en `staticfiles/`, ignorada por Git, y WhiteNoise los sirve en producción. En desarrollo se pueden recopilar mediante:
 
 ```powershell
 python manage.py collectstatic --noinput
 ```
 
-En un despliegue futuro, el servidor web o CDN deberá servir esa carpeta. No se ha configurado ni realizado el despliegue.
+La carpeta `media/` contiene portadas públicas. En producción, la ruta `/media/` sirve únicamente imágenes desde `MEDIA_ROOT`; la base de datos no se expone por esa ruta.
 
 Para validar la configuración de producción con variables privadas cargadas, ejecutar `python manage.py check --deploy`. Las advertencias sobre HSTS para subdominios y preload permanecen intencionalmente hasta verificar las condiciones indicadas arriba.
+
+## Preparación para Railway
+
+La aplicación está preparada para Railway, pero todavía no se ha creado un servicio ni se ha publicado. Se conservará este repositorio y se usará Railway Free. La aplicación requiere:
+
+- Un volumen persistente de Railway montado en `/data` (el plan Free permite uno de 0,5 GB).
+- `DJANGO_DATA_DIR=/data`, que guarda `db.sqlite3` y `media/` fuera del checkout.
+- El comando de inicio `python railway_start.py`. En el primer inicio copia la base y las imágenes incluidas en el repositorio solo si faltan en el volumen; no reemplaza datos ya existentes. Luego ejecuta migraciones, `collectstatic` y Gunicorn con un worker para mantener acotada la concurrencia de SQLite.
+- `RAILPACK_PYTHON_VERSION=3.15.2`. Railway asigna `PORT`; el proceso lo usa para escuchar en todas las interfaces.
+- Variables privadas de producción descritas arriba. Después de generar el dominio `*.up.railway.app`, se configura `DJANGO_ALLOWED_HOSTS` con el hostname y `DJANGO_CSRF_TRUSTED_ORIGINS` con su origen HTTPS.
+
+Railway envía `X-Forwarded-Proto: https`; Django confía en ese encabezado únicamente en producción para reconocer el TLS terminado en el proxy y evitar bucles de redirección. El endpoint de medios entrega solo imágenes permitidas desde el volumen. Es adecuado para el volumen bajo de esta evaluación; si el catálogo o el tráfico crecen, conviene migrar medios a almacenamiento de objetos/CDN y SQLite a PostgreSQL.
+
+Antes de crear/configurar el servicio, hacer una copia de seguridad local de `db.sqlite3` y `media/`. El script no modifica esos archivos locales. El marcador `.railway-initial-data-copied` impide volver a sembrar un volumen inicializado; si el marcador existe y falta la base, el inicio falla sin reemplazarla. No borrar ni recrear el volumen después de guardar pedidos.
 
 ## Datos incluidos
 
@@ -242,7 +259,7 @@ Ejecutar:
 python manage.py test
 ```
 
-Actualmente existen 91 pruebas automatizadas para:
+Actualmente existen 100 pruebas automatizadas para:
 
 - Endpoints JSON públicos de categorías y juegos, filtros, búsqueda y validación de parámetros.
 - Emisión y renovación de tokens JWT, credenciales incorrectas, tokens inválidos/expirados y API pública.
@@ -264,6 +281,7 @@ Actualmente existen 91 pruebas automatizadas para:
 - Prevención de duplicados.
 - Respuestas 404.
 - Configuración de seguridad por entorno, rechazo de hosts no permitidos y requisitos de producción.
+- Inicialización no destructiva del volumen Railway, persistencia de SQLite/imágenes, proxy HTTPS y publicación segura de medios.
 
 ## Git
 

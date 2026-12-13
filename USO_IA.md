@@ -37,6 +37,12 @@ La inteligencia artificial se utilizó por etapas:
 26. Validación de claves, hosts, orígenes CSRF, cookies seguras, HTTPS, HSTS y archivos estáticos.
 27. Configuración SMTP de producción mediante variables de entorno, manteniendo el backend de consola local.
 28. Pruebas de configuración, comprobaciones de despliegue y documentación de las limitaciones pendientes antes de desplegar.
+29. Preparación de Gunicorn y WhiteNoise para ejecutar Django y servir estáticos en Railway.
+30. Configuración del proxy HTTPS confiable y el puerto proporcionado por Railway.
+31. Separación de SQLite y archivos multimedia del checkout mediante un volumen persistente.
+32. Inicialización idempotente que copia la base y las imágenes existentes solo al preparar el volumen, sin sobrescribir datos guardados.
+33. Publicación de medios limitada a imágenes existentes bajo `MEDIA_ROOT`, con validación de ruta.
+34. Pruebas de persistencia, no sobrescritura, rutas de medios y encabezado HTTPS, sin crear el servicio ni desplegar.
 
 El proyecto no se construyó completo de una sola vez. Cada etapa fue comprobada antes de continuar y se realizaron commits después de cada avance estable. Los resultados se probaron manualmente y los errores se analizaron antes de realizar modificaciones.
 
@@ -65,6 +71,7 @@ El estudiante revisó el funcionamiento de las funcionalidades. Las contraseñas
 - Reutilizar la lógica de compra del catálogo HTML mediante un servicio compartido y una actualización condicional de stock dentro de una transacción atómica.
 - Verificar los permisos existentes de Django Admin y probar acceso de superusuario, Bodega y clientes sin cambiar asignaciones que ya cumplen los requisitos.
 - Configurar seguridad de despliegue por entorno, exigir clave y hosts en producción, activar cookies Secure/HTTPS/HSTS y preparar SMTP y archivos estáticos sin desplegar.
+- Preparar Gunicorn, WhiteNoise, volumen persistente y proxy HTTPS para Railway sin crear servicios ni publicar la aplicación.
 
 ## Código generado o apoyado por IA
 
@@ -107,6 +114,8 @@ La inteligencia artificial apoyó la creación o revisión de:
 - Pruebas de configuración aislada de desarrollo y producción, claves obligatorias, hosts y orígenes inválidos, cookies seguras, backend SMTP y rechazo de encabezados Host no autorizados.
 - Ejecución de `python manage.py check --deploy` y validación de recolección estática sin escritura.
 - Revisión de `.gitignore` para confirmar que `.env` y `staticfiles/` no se versionan.
+- Pruebas unitarias de copia inicial de datos, no sobrescritura del volumen, rechazo de rutas inseguras y reconocimiento del proxy HTTPS.
+- Ejecución de comprobaciones Django y recolección de archivos estáticos para la configuración Railway.
 
 ## Limitaciones y decisiones
 
@@ -118,6 +127,7 @@ La inteligencia artificial apoyó la creación o revisión de:
 - Las pruebas utilizan una base de datos temporal independiente.
 - Los ajustes de producción requieren variables privadas del entorno; no se incorporan claves ni credenciales al repositorio.
 - HSTS para subdominios y preload permanece desactivado hasta verificar HTTPS para todos los subdominios y la elegibilidad del dominio.
+- Railway aún no se ha configurado ni desplegado; las variables privadas, el volumen y el hostname se deben crear desde el panel después de autorización.
 
 ## Responsabilidad
 

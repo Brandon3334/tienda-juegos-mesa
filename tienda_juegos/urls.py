@@ -19,11 +19,15 @@ from django.conf import settings
 from django.urls import include, path
 from django.conf.urls.static import static
 
+from tienda_juegos.media_views import serve_public_media
+
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/', include('catalogo.api_urls')),
-    path('', include('catalogo.urls')),
+    path("media/<path:path>", serve_public_media, name="public_media"),
 ]
+
+urlpatterns += [path('', include('catalogo.urls'))]
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
