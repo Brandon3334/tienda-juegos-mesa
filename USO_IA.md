@@ -25,7 +25,9 @@ La inteligencia artificial se utilizó por etapas:
 14. API REST pública de solo lectura para categorías y juegos.
 15. Filtros combinables y búsqueda por nombre en el listado público de juegos.
 16. Validación de parámetros de consulta, pruebas de errores HTTP 400 y documentación.
-17. Documentación y revisión final.
+17. Autenticación JWT para la API con Simple JWT.
+18. Pruebas de emisión, expiración, renovación y compatibilidad con las sesiones Django.
+19. Documentación y revisión final.
 
 El proyecto no se construyó completo de una sola vez. Cada etapa fue comprobada antes de continuar y se realizaron commits después de cada avance estable. Los resultados se probaron manualmente y los errores se analizaron antes de realizar modificaciones.
 
@@ -49,6 +51,7 @@ El estudiante revisó el funcionamiento de las funcionalidades. Las contraseñas
 - Mantener acceso a comprobantes históricos solo para personal con permiso existente de consulta de pedidos.
 - Crear endpoints JSON de solo lectura para categorías y juegos, sin serializar pedidos ni usuarios.
 - Incorporar filtros combinables por categoría, disponibilidad y rango de precios, junto con búsqueda de nombre sin distinguir mayúsculas, validando consultas inválidas.
+- Configurar JWT para la API con access y refresh tokens, manteniendo separada la autenticación HTML con sesiones Django.
 
 ## Código generado o apoyado por IA
 
@@ -84,6 +87,7 @@ La inteligencia artificial apoyó la creación o revisión de:
 - Comprobación de que los cuatro pedidos históricos sin propietario no se exponen a usuarios regulares.
 - Pruebas de endpoints API públicos, formato JSON, respuestas 404 y rechazo de métodos de escritura.
 - Pruebas de filtros API individuales y combinados, búsqueda case-insensitive, parámetros inválidos, categoría inexistente y búsquedas sin resultados.
+- Pruebas de autenticación y renovación JWT, rechazo de credenciales/tokens inválidos o expirados, acceso público al catálogo y continuidad del inicio de sesión tradicional.
 - Comprobación del historial Git.
 
 ## Limitaciones y decisiones

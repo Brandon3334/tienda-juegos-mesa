@@ -1,8 +1,13 @@
+from datetime import timedelta
+
 from django.contrib.auth.models import Group, Permission, User
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
-from rest_framework.test import APITestCase
+from rest_framework.request import Request
+from rest_framework.test import APIRequestFactory, APITestCase
+from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.tokens import AccessToken
 
 from .forms import PedidoForm
 from .models import Categoria, Juego, Pedido
@@ -836,3 +841,119 @@ class PublicApiTests(APITestCase):
                     )
                     self.assertEqual(respuesta.status_code, 405)
                     self.assertEqual(respuesta["Content-Type"], "application/json")
+
+
+class JwtApiTests(APITestCase):
+    password = "JwtTest!StrongPassword42"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.usuario = User.objects.create_user(
+            username="usuario_jwt",
+            password=cls.password,
+        )
+
+    def obtener_tokens(self):
+        return self.client.post(
+            reverse("token_obtain_pair"),
+            {
+                "username": self.usuario.username,
+                "password": self.password,
+            },
+            format="json",
+        )
+
+    def test_usuario_valido_obtiene_y_autentica_tokens(self):
+        respuesta = self.obtener_tokens()
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(set(respuesta.data), {"access", "refresh"})
+        self.assertNotIn(self.password, str(respuesta.data))
+
+        token = AccessToken(respuesta.data["access"])
+        self.assertEqual(token["user_id"], str(self.usuario.pk))
+        self.assertNotIn("password", token)
+        self.assertNotIn("email", token)
+
+        solicitud = APIRequestFactory().get(
+            "/api/juegos/",
+            HTTP_AUTHORIZATION=f"Bearer {respuesta.data['access']}",
+        )
+        autenticacion = JWTAuthentication().authenticate(Request(solicitud))
+        self.assertIsNotNone(autenticacion)
+        self.assertEqual(autenticacion[0], self.usuario)
+
+    def test_credenciales_incorrectas_son_rechazadas(self):
+        respuesta = self.client.post(
+            reverse("token_obtain_pair"),
+            {
+                "username": self.usuario.username,
+                "password": "ContrasenaIncorrecta!123",
+            },
+            format="json",
+        )
+
+        self.assertEqual(respuesta.status_code, 401)
+        self.assertNotIn("access", respuesta.data)
+        self.assertNotIn("refresh", respuesta.data)
+        self.assertNotIn("ContrasenaIncorrecta!123", str(respuesta.data))
+
+    def test_token_invalido_es_rechazado(self):
+        respuesta = self.client.get(
+            reverse("api-juego-list"),
+            HTTP_AUTHORIZATION="Bearer token-invalido",
+        )
+
+        self.assertEqual(respuesta.status_code, 401)
+
+    def test_token_expirado_es_rechazado(self):
+        token = AccessToken.for_user(self.usuario)
+        token.set_exp(lifetime=timedelta(seconds=-1))
+
+        respuesta = self.client.get(
+            reverse("api-juego-list"),
+            HTTP_AUTHORIZATION=f"Bearer {token}",
+        )
+
+        self.assertEqual(respuesta.status_code, 401)
+
+    def test_refresh_valido_renueva_access_token(self):
+        par = self.obtener_tokens()
+        respuesta = self.client.post(
+            reverse("token_refresh"),
+            {"refresh": par.data["refresh"]},
+            format="json",
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(set(respuesta.data), {"access"})
+        self.assertEqual(
+            AccessToken(respuesta.data["access"])["user_id"],
+            str(self.usuario.pk),
+        )
+
+    def test_refresh_invalido_es_rechazado(self):
+        respuesta = self.client.post(
+            reverse("token_refresh"),
+            {"refresh": "refresh-invalido"},
+            format="json",
+        )
+
+        self.assertEqual(respuesta.status_code, 401)
+
+    def test_api_publica_sigue_disponible_sin_token(self):
+        for endpoint in ("api-categoria-list", "api-juego-list"):
+            with self.subTest(endpoint=endpoint):
+                respuesta = self.client.get(reverse(endpoint))
+                self.assertEqual(respuesta.status_code, 200)
+
+    def test_tokens_no_se_insertan_en_paginas_html(self):
+        par = self.obtener_tokens()
+        self.assertEqual(par.status_code, 200)
+
+        for endpoint in ("catalogo:catalogo", "catalogo:iniciar_sesion"):
+            with self.subTest(endpoint=endpoint):
+                respuesta = self.client.get(reverse(endpoint))
+                contenido = respuesta.content.decode()
+                self.assertNotIn(par.data["access"], contenido)
+                self.assertNotIn(par.data["refresh"], contenido)

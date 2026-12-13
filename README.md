@@ -33,6 +33,8 @@ Aplicación web desarrollada con Django para administrar y consultar un catálog
 - Python 3.15.2
 - Django 6.1.3
 - Django REST Framework 3.18.3
+- Simple JWT 5.5.1
+- PyJWT 2.15.1
 - SQLite
 - HTML5
 - CSS3
@@ -73,6 +75,19 @@ El listado de juegos acepta filtros combinables y búsqueda por nombre sin disti
 
 Los parámetros no válidos, rangos de precio invertidos y categorías inexistentes responden `400 Bad Request`.
 Los endpoints de juegos exponen los datos del catálogo, el stock, la disponibilidad y la ruta de imagen. No exponen usuarios, pedidos ni credenciales. Las operaciones de escritura responden `405 Method Not Allowed`.
+
+## Autenticación JWT
+
+La autenticación JWT se limita a la API; el inicio de sesión HTML continúa usando sesiones Django. Los endpoints del catálogo siguen siendo públicos y no se implementa todavía una API privada de pedidos.
+
+- `POST /api/token/`: recibe `username` y `password`; devuelve `access` y `refresh`.
+- `POST /api/token/refresh/`: recibe `refresh`; devuelve un nuevo `access`.
+- Access token: expira en **15 minutos**.
+- Refresh token: expira en **1 día**.
+
+Para una API que requiera autenticación, el access token se envía en el encabezado `Authorization: Bearer <access>`. No se guarda ningún token en el proyecto ni se inserta en páginas HTML. Los tokens se firman con la `SECRET_KEY` de Django; configura `DJANGO_SECRET_KEY` desde una variable de entorno estable y privada. No se instaló la aplicación de blacklist, por lo que esta etapa no requiere migraciones.
+
+Se fijó Simple JWT 5.5.1, cuyos requisitos publicados admiten Django ≥4.2, DRF ≥3.14 y Python ≥3.9. Sus clasificadores publicados llegan a Django 5.2 y Python 3.13; el proyecto usa Django 6.1.3 y Python 3.15.2, combinación fuera de esos clasificadores que se verificó localmente con `check` y las pruebas del proyecto.
 
 ## Instalación en Windows
 
@@ -171,9 +186,10 @@ Ejecutar:
 python manage.py test
 ```
 
-Actualmente existen 56 pruebas automatizadas para:
+Actualmente existen 64 pruebas automatizadas para:
 
 - Endpoints JSON públicos de categorías y juegos, filtros, búsqueda y validación de parámetros.
+- Emisión y renovación de tokens JWT, credenciales incorrectas, tokens inválidos/expirados y API pública.
 - Métodos de escritura rechazados por la API.
 - Registro, inicio y cierre de sesión.
 - Privacidad de Mis pedidos y comprobantes.
