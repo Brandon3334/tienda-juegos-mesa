@@ -1,12 +1,33 @@
 import secrets
 
+from django.contrib import messages
 from django.shortcuts import redirect, render
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.db import transaction
 
-from .forms import PedidoForm
+from .forms import PedidoForm, RegistroUsuarioForm
 from .models import Categoria, Juego, Pedido
+
+
+def registro_usuario(request):
+    if request.method == "POST":
+        formulario = RegistroUsuarioForm(request.POST)
+        if formulario.is_valid():
+            usuario = formulario.save()
+            messages.success(
+                request,
+                "Tu cuenta se creó correctamente. Ya puedes iniciar sesión.",
+            )
+            return redirect("catalogo:iniciar_sesion")
+    else:
+        formulario = RegistroUsuarioForm()
+
+    return render(
+        request,
+        "catalogo/registro.html",
+        {"formulario": formulario},
+    )
 
 
 def catalogo(request):

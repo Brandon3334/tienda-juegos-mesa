@@ -1,0 +1,28 @@
+{% extends "catalogo/base.html" %}
+
+{% block title %}Registro | Tienda de Juegos{% endblock %}
+
+{% block content %}
+<section class="formulario-cuenta">
+    <h1>Crear cuenta</h1>
+    <form method="post">
+        {% csrf_token %}
+        {% for campo in formulario %}
+            <div class="campo-formulario">
+                {{ campo.label_tag }}
+                {{ campo }}
+                {% for error in campo.errors %}
+                    <p class="mensaje-error">{{ error }}</p>
+                {% endfor %}
+                {% if campo.help_text %}
+                    <div class="ayuda-formulario">{{ campo.help_text }}</div>
+                {% endif %}
+            </div>
+        {% endfor %}
+        {% for error in formulario.non_field_errors %}
+            <p class="mensaje-error">{{ error }}</p>
+        {% endfor %}
+        <button type="submit">Crear cuenta</button>
+    </form>
+</section>
+{% endblock %}

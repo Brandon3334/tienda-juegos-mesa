@@ -13,11 +13,20 @@
             <a class="marca" href="{% url 'catalogo:catalogo' %}">Tienda de Juegos</a>
             <nav aria-label="Navegación principal">
                 <a href="{% url 'catalogo:catalogo' %}">Catálogo</a>
+                <a href="{% url 'catalogo:iniciar_sesion' %}">Iniciar sesión</a>
+                <a href="{% url 'catalogo:registro_usuario' %}">Registrarse</a>
             </nav>
         </div>
     </header>
 
     <main class="contenedor">
+        {% if messages %}
+            <div class="mensajes" role="status">
+                {% for message in messages %}
+                    <p class="mensaje {{ message.tags }}">{{ message }}</p>
+                {% endfor %}
+            </div>
+        {% endif %}
         {% block content %}{% endblock %}
     </main>
 

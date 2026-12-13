@@ -183,7 +183,8 @@ button {
 }
 
 .formulario-pedido,
-.comprobante {
+.comprobante,
+.formulario-cuenta {
     max-width: 760px;
     margin: 2rem auto;
     padding: 1.5rem;
@@ -220,6 +221,17 @@ button {
 .mensaje-error,
 .errores-generales {
     color: var(--rojo);
+}
+
+.mensaje {
+    margin: 1rem 0;
+    padding: 0.75rem 1rem;
+    border-radius: 0.35rem;
+}
+
+.mensaje.success {
+    background: #e4f3e8;
+    color: var(--verde);
 }
 
 .datos-pedido {

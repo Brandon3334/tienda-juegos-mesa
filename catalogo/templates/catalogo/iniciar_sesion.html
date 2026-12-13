@@ -1,0 +1,28 @@
+{% extends "catalogo/base.html" %}
+
+{% block title %}Iniciar sesión | Tienda de Juegos{% endblock %}
+
+{% block content %}
+<section class="formulario-cuenta">
+    <h1>Iniciar sesión</h1>
+    <form method="post">
+        {% csrf_token %}
+        {% if next %}
+            <input type="hidden" name="next" value="{{ next }}">
+        {% endif %}
+        {% for campo in form %}
+            <div class="campo-formulario">
+                {{ campo.label_tag }}
+                {{ campo }}
+                {% for error in campo.errors %}
+                    <p class="mensaje-error">{{ error }}</p>
+                {% endfor %}
+            </div>
+        {% endfor %}
+        {% for error in form.non_field_errors %}
+            <p class="mensaje-error">{{ error }}</p>
+        {% endfor %}
+        <button type="submit">Iniciar sesión</button>
+    </form>
+</section>
+{% endblock %}

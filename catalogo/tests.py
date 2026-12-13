@@ -1,8 +1,130 @@
+from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 
 from .forms import PedidoForm
 from .models import Categoria, Juego, Pedido
+
+
+class RegistroUsuarioTests(TestCase):
+    def datos_registro(self, **cambios):
+        datos = {
+            "username": "nuevo_jugador",
+            "email": "nuevo@example.com",
+            "password1": "G4!T7r#vQ2zP9@kL5mN8",
+            "password2": "G4!T7r#vQ2zP9@kL5mN8",
+        }
+        datos.update(cambios)
+        return datos
+
+    def test_registro_correcto_guarda_hash_muestra_mensaje_y_redirige(self):
+        respuesta = self.client.post(
+            reverse("catalogo:registro_usuario"),
+            self.datos_registro(),
+            follow=True,
+        )
+
+        usuario = User.objects.get(username="nuevo_jugador")
+        self.assertEqual(
+            respuesta.redirect_chain,
+            [(reverse("catalogo:iniciar_sesion"), 302)],
+        )
+        self.assertContains(respuesta, "Tu cuenta se creó correctamente")
+        self.assertEqual(usuario.email, "nuevo@example.com")
+        self.assertNotEqual(usuario.password, "G4!T7r#vQ2zP9@kL5mN8")
+        self.assertTrue(usuario.check_password("G4!T7r#vQ2zP9@kL5mN8"))
+        self.assertFalse(usuario.is_staff)
+        self.assertFalse(usuario.is_superuser)
+
+    def test_registro_rechaza_correo_duplicado_sin_distinguir_mayusculas(self):
+        User.objects.create_user(
+            username="usuario_existente",
+            email="existente@example.com",
+            password="UnaClaveSegura!123",
+        )
+
+        respuesta = self.client.post(
+            reverse("catalogo:registro_usuario"),
+            self.datos_registro(email="EXISTENTE@example.com"),
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "Ya existe una cuenta registrada")
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_registro_rechaza_nombre_de_usuario_duplicado(self):
+        User.objects.create_user(
+            username="nuevo_jugador",
+            email="otro@example.com",
+            password="UnaClaveSegura!123",
+        )
+
+        respuesta = self.client.post(
+            reverse("catalogo:registro_usuario"),
+            self.datos_registro(email="distinto@example.com"),
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(
+            respuesta.context["formulario"].has_error("username", "unique")
+        )
+        self.assertEqual(User.objects.count(), 1)
+
+    def test_registro_rechaza_contrasenas_diferentes(self):
+        respuesta = self.client.post(
+            reverse("catalogo:registro_usuario"),
+            self.datos_registro(password2="OtraClaveSegura!456"),
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(
+            respuesta.context["formulario"].has_error(
+                "password2", "password_mismatch"
+            )
+        )
+        self.assertEqual(User.objects.count(), 0)
+
+    def test_registro_rechaza_contrasena_que_no_cumple_validadores_django(self):
+        respuesta = self.client.post(
+            reverse("catalogo:registro_usuario"),
+            self.datos_registro(password1="123", password2="123"),
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(
+            respuesta.context["formulario"].has_error(
+                "password2", "password_too_short"
+            )
+        )
+        self.assertEqual(User.objects.count(), 0)
+
+    def test_navegacion_enlaza_registro_y_inicio_de_sesion(self):
+        respuesta = self.client.get(reverse("catalogo:catalogo"))
+
+        self.assertContains(
+            respuesta,
+            f'href="{reverse("catalogo:registro_usuario")}"',
+        )
+        self.assertContains(
+            respuesta,
+            f'href="{reverse("catalogo:iniciar_sesion")}"',
+        )
+
+    def test_inicio_de_sesion_autentica_y_redirige_al_catalogo(self):
+        password = "G4!T7r#vQ2zP9@kL5mN8"
+        usuario = User.objects.create_user(
+            username="jugador_registrado",
+            email="jugador@example.com",
+            password=password,
+        )
+
+        respuesta = self.client.post(
+            reverse("catalogo:iniciar_sesion"),
+            {"username": "jugador_registrado", "password": password},
+        )
+
+        self.assertRedirects(respuesta, reverse("catalogo:catalogo"))
+        self.assertEqual(self.client.session["_auth_user_id"], str(usuario.pk))
 
 
 class PedidoFlowTests(TestCase):

@@ -1,8 +1,26 @@
 import re
 
 from django import forms
+from django.contrib.auth.forms import UserCreationForm
+from django.contrib.auth.models import User
 
 from .models import Pedido
+
+
+class RegistroUsuarioForm(UserCreationForm):
+    email = forms.EmailField(label="Correo electrónico", required=True)
+
+    class Meta(UserCreationForm.Meta):
+        model = User
+        fields = ("username", "email")
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if User.objects.filter(email__iexact=email).exists():
+            raise forms.ValidationError(
+                "Ya existe una cuenta registrada con este correo electrónico."
+            )
+        return email
 
 
 class PedidoForm(forms.ModelForm):
