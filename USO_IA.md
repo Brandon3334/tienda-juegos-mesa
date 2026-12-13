@@ -35,7 +35,7 @@ La inteligencia artificial se utilizó por etapas:
 24. Documentación y revisión final.
 25. Configuración de seguridad por variables de entorno para desarrollo y producción.
 26. Validación de claves, hosts, orígenes CSRF, cookies seguras, HTTPS, HSTS y archivos estáticos.
-27. Configuración SMTP de producción mediante variables de entorno, manteniendo el backend de consola local.
+27. Configuración SMTP opcional de producción mediante variables de entorno, manteniendo el backend de consola local.
 28. Pruebas de configuración, comprobaciones de despliegue y documentación de las limitaciones pendientes antes de desplegar.
 29. Preparación de Gunicorn y WhiteNoise para ejecutar Django y servir estáticos en Railway.
 30. Configuración del proxy HTTPS confiable y el puerto proporcionado por Railway.
@@ -43,6 +43,7 @@ La inteligencia artificial se utilizó por etapas:
 32. Inicialización idempotente que copia la base y las imágenes existentes solo al preparar el volumen, sin sobrescribir datos guardados.
 33. Publicación de medios limitada a imágenes existentes bajo `MEDIA_ROOT`, con validación de ruta.
 34. Pruebas de persistencia, no sobrescritura, rutas de medios y encabezado HTTPS, sin crear el servicio ni desplegar.
+35. Configuración del backend Dummy cuando no hay SMTP y uso de los ajustes estándar SMTP de Django cuando se define un host.
 
 El proyecto no se construyó completo de una sola vez. Cada etapa fue comprobada antes de continuar y se realizaron commits después de cada avance estable. Los resultados se probaron manualmente y los errores se analizaron antes de realizar modificaciones.
 
@@ -70,7 +71,7 @@ El estudiante revisó el funcionamiento de las funcionalidades. Las contraseñas
 - Implementar endpoints privados de pedidos que filtren por el usuario autenticado y asignen el propietario exclusivamente desde el token.
 - Reutilizar la lógica de compra del catálogo HTML mediante un servicio compartido y una actualización condicional de stock dentro de una transacción atómica.
 - Verificar los permisos existentes de Django Admin y probar acceso de superusuario, Bodega y clientes sin cambiar asignaciones que ya cumplen los requisitos.
-- Configurar seguridad de despliegue por entorno, exigir clave y hosts en producción, activar cookies Secure/HTTPS/HSTS y preparar SMTP y archivos estáticos sin desplegar.
+- Configurar seguridad de despliegue por entorno, exigir clave y hosts en producción, activar cookies Secure/HTTPS/HSTS y preparar SMTP opcional y archivos estáticos sin desplegar.
 - Preparar Gunicorn, WhiteNoise, volumen persistente y proxy HTTPS para Railway sin crear servicios ni publicar la aplicación.
 
 ## Código generado o apoyado por IA
@@ -111,7 +112,7 @@ La inteligencia artificial apoyó la creación o revisión de:
 - Pruebas de aislamiento de pedidos por usuario, compras JWT, rechazo de propietario enviado por el cliente, validación de stock/cantidad, rollback transaccional y exclusión de pedidos históricos.
 - Pruebas de permisos efectivos en el Admin, edición autorizada de stock, rechazo de administración de usuarios/grupos y eliminación de pedidos por Bodega, y acceso denegado a clientes normales.
 - Comprobación del historial Git.
-- Pruebas de configuración aislada de desarrollo y producción, claves obligatorias, hosts y orígenes inválidos, cookies seguras, backend SMTP y rechazo de encabezados Host no autorizados.
+- Pruebas de configuración aislada de desarrollo y producción, claves obligatorias, hosts y orígenes inválidos, cookies seguras, descarte de correo sin SMTP, configuración SMTP y rechazo de encabezados Host no autorizados.
 - Ejecución de `python manage.py check --deploy` y validación de recolección estática sin escritura.
 - Revisión de `.gitignore` para confirmar que `.env` y `staticfiles/` no se versionan.
 - Pruebas unitarias de copia inicial de datos, no sobrescritura del volumen, rechazo de rutas inseguras y reconocimiento del proxy HTTPS.

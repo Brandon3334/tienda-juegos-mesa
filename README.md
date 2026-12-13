@@ -197,17 +197,11 @@ $env:DJANGO_DEBUG = "false"
 $env:DJANGO_SECRET_KEY = "CLAVE_PRIVADA_LARGA_Y_ESTABLE"
 $env:DJANGO_ALLOWED_HOSTS = "tienda.example.com"
 $env:DJANGO_CSRF_TRUSTED_ORIGINS = "https://tienda.example.com"
-$env:DJANGO_EMAIL_HOST = "smtp.example.com"
-$env:DJANGO_EMAIL_PORT = "587"
-$env:DJANGO_EMAIL_USERNAME = "CUENTA_SMTP"
-$env:DJANGO_EMAIL_PASSWORD = "CLAVE_SMTP"
-$env:DJANGO_EMAIL_USE_TLS = "true"
-$env:DJANGO_EMAIL_USE_SSL = "false"
 ```
 
-La clave de Django, las credenciales SMTP y cualquier otro valor sensible deben configurarse en el entorno privado del servidor, nunca en Git. La clave debe permanecer estable para mantener válidos los tokens JWT. `DJANGO_ALLOWED_HOSTS` acepta nombres de host separados por comas, sin esquema, rutas ni `*`. `DJANGO_CSRF_TRUSTED_ORIGINS` acepta orígenes HTTPS; puede quedar vacío si el formulario se sirve desde el mismo origen.
+SMTP es opcional: si `DJANGO_EMAIL_HOST` no está definido o está vacío, producción usa el backend `django.core.mail.backends.dummy.EmailBackend` y descarta los mensajes. Si se configura un host, se activa el backend SMTP estándar de Django; por defecto utiliza TLS y el puerto 587. En ese caso, configura también las variables `DJANGO_EMAIL_PORT`, `DJANGO_EMAIL_USERNAME`, `DJANGO_EMAIL_PASSWORD`, `DJANGO_EMAIL_USE_TLS` y `DJANGO_EMAIL_USE_SSL` según el proveedor. La clave de Django, las credenciales SMTP y cualquier otro valor sensible deben configurarse en el entorno privado del servidor, nunca en Git. La clave debe permanecer estable para mantener válidos los tokens JWT. `DJANGO_ALLOWED_HOSTS` acepta nombres de host separados por comas, sin esquema, rutas ni `*`. `DJANGO_CSRF_TRUSTED_ORIGINS` acepta orígenes HTTPS; puede quedar vacío si el formulario se sirve desde el mismo origen.
 
-En producción, las cookies de sesión y CSRF son `Secure`, se redirige HTTP a HTTPS y se activa HSTS por un año. `SECURE_HSTS_INCLUDE_SUBDOMAINS` y `SECURE_HSTS_PRELOAD` se mantienen desactivados hasta confirmar que todos los subdominios usan HTTPS y que el dominio cumple los requisitos de preload. CSRF y sus validadores siguen activos. El backend de correo de desarrollo escribe en la consola; producción exige un host SMTP y usa SMTP con TLS por defecto.
+En producción, las cookies de sesión y CSRF son `Secure`, se redirige HTTP a HTTPS y se activa HSTS por un año. `SECURE_HSTS_INCLUDE_SUBDOMAINS` y `SECURE_HSTS_PRELOAD` se mantienen desactivados hasta confirmar que todos los subdominios usan HTTPS y que el dominio cumple los requisitos de preload. CSRF y sus validadores siguen activos. El backend de correo de desarrollo escribe en la consola; en producción, los mensajes se descartan si no hay SMTP configurado.
 
 Los archivos estáticos de aplicaciones se recopilan en `staticfiles/`, ignorada por Git, y WhiteNoise los sirve en producción. En desarrollo se pueden recopilar mediante:
 

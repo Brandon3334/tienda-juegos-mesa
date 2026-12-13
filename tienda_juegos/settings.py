@@ -267,35 +267,26 @@ STORAGES = {
 if IS_PRODUCTION:
     _smtp_host = os.environ.get("DJANGO_EMAIL_HOST", "").strip()
     if not _smtp_host:
-        raise ImproperlyConfigured(
-            "DJANGO_EMAIL_HOST es obligatorio para el backend SMTP de producción."
+        EMAIL_BACKEND = "django.core.mail.backends.dummy.EmailBackend"
+    else:
+        _smtp_use_tls = _env_bool("DJANGO_EMAIL_USE_TLS", default=True)
+        _smtp_use_ssl = _env_bool("DJANGO_EMAIL_USE_SSL", default=False)
+        if _smtp_use_tls and _smtp_use_ssl:
+            raise ImproperlyConfigured(
+                "DJANGO_EMAIL_USE_TLS y DJANGO_EMAIL_USE_SSL no pueden ser True a la vez."
+            )
+        EMAIL_BACKEND = "django.core.mail.backends.smtp.EmailBackend"
+        EMAIL_HOST = _smtp_host
+        EMAIL_PORT = _env_int(
+            "DJANGO_EMAIL_PORT",
+            default=465 if _smtp_use_ssl else (587 if _smtp_use_tls else 25),
+            minimum=1,
+            maximum=65535,
         )
-
-    _smtp_use_tls = _env_bool("DJANGO_EMAIL_USE_TLS", default=True)
-    _smtp_use_ssl = _env_bool("DJANGO_EMAIL_USE_SSL", default=False)
-    if _smtp_use_tls and _smtp_use_ssl:
-        raise ImproperlyConfigured(
-            "DJANGO_EMAIL_USE_TLS y DJANGO_EMAIL_USE_SSL no pueden ser True a la vez."
-        )
-    _smtp_port = _env_int(
-        "DJANGO_EMAIL_PORT",
-        default=465 if _smtp_use_ssl else (587 if _smtp_use_tls else 25),
-        minimum=1,
-        maximum=65535,
-    )
-    MAILERS = {
-        "default": {
-            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
-            "OPTIONS": {
-                "host": _smtp_host,
-                "port": _smtp_port,
-                "username": os.environ.get("DJANGO_EMAIL_USERNAME") or None,
-                "password": os.environ.get("DJANGO_EMAIL_PASSWORD") or None,
-                "use_tls": _smtp_use_tls,
-                "use_ssl": _smtp_use_ssl,
-            },
-        },
-    }
+        EMAIL_HOST_USER = os.environ.get("DJANGO_EMAIL_USERNAME") or ""
+        EMAIL_HOST_PASSWORD = os.environ.get("DJANGO_EMAIL_PASSWORD") or ""
+        EMAIL_USE_TLS = _smtp_use_tls
+        EMAIL_USE_SSL = _smtp_use_ssl
 else:
     EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 

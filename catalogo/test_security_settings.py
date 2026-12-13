@@ -13,10 +13,6 @@ SETTINGS_PROBE = """
 import json
 import tienda_juegos.settings as settings
 
-mailer_backend = getattr(settings, "MAILERS", {}).get("default", {}).get("BACKEND")
-if mailer_backend is None:
-    mailer_backend = settings.EMAIL_BACKEND
-
 print(json.dumps({
     "debug": settings.DEBUG,
     "secret_key_set": bool(settings.SECRET_KEY),
@@ -27,7 +23,13 @@ print(json.dumps({
     "hsts_seconds": settings.SECURE_HSTS_SECONDS,
     "nosniff": settings.SECURE_CONTENT_TYPE_NOSNIFF,
     "x_frame_options": settings.X_FRAME_OPTIONS,
-    "mailer_backend": mailer_backend,
+    "email_backend": settings.EMAIL_BACKEND,
+    "email_host": getattr(settings, "EMAIL_HOST", ""),
+    "email_port": getattr(settings, "EMAIL_PORT", None),
+    "email_host_user": getattr(settings, "EMAIL_HOST_USER", ""),
+    "email_password_set": bool(getattr(settings, "EMAIL_HOST_PASSWORD", "")),
+    "email_use_tls": getattr(settings, "EMAIL_USE_TLS", False),
+    "email_use_ssl": getattr(settings, "EMAIL_USE_SSL", False),
     "data_dir": str(settings.DATA_DIR),
     "database_path": str(settings.DATABASES["default"]["NAME"]),
     "media_root": str(settings.MEDIA_ROOT),
@@ -80,7 +82,7 @@ class ProductionSettingsTests(SimpleTestCase):
         self.assertEqual(settings["database_path"], str(BASE_DIR / "db.sqlite3"))
         self.assertEqual(settings["media_root"], str(BASE_DIR / "media"))
         self.assertEqual(
-            settings["mailer_backend"],
+            settings["email_backend"],
             "django.core.mail.backends.console.EmailBackend",
         )
 
@@ -119,7 +121,12 @@ class ProductionSettingsTests(SimpleTestCase):
         self.assertIn("solo acepta orígenes HTTPS", result.stderr)
 
     def test_production_enables_secure_settings_and_smtp(self):
-        result = self.load_settings(PRODUCTION_ENV)
+        environment = dict(PRODUCTION_ENV)
+        environment.update({
+            "DJANGO_EMAIL_USERNAME": "smtp-user",
+            "DJANGO_EMAIL_PASSWORD": "test-password-only",
+        })
+        result = self.load_settings(environment)
 
         self.assertEqual(result.returncode, 0, result.stderr)
         settings = json.loads(result.stdout)
@@ -131,18 +138,30 @@ class ProductionSettingsTests(SimpleTestCase):
         self.assertTrue(settings["nosniff"])
         self.assertEqual(settings["x_frame_options"], "DENY")
         self.assertEqual(
-            settings["mailer_backend"],
+            settings["email_backend"],
             "django.core.mail.backends.smtp.EmailBackend",
         )
+        self.assertEqual(settings["email_host"], "smtp.example.test")
+        self.assertEqual(settings["email_port"], 587)
+        self.assertEqual(settings["email_host_user"], "smtp-user")
+        self.assertTrue(settings["email_password_set"])
+        self.assertEqual(settings["email_use_tls"], True)
+        self.assertEqual(settings["email_use_ssl"], False)
 
-    def test_production_requires_smtp_host(self):
-        environment = dict(PRODUCTION_ENV)
-        environment.pop("DJANGO_EMAIL_HOST")
+    def test_production_without_smtp_discards_email(self):
+        for smtp_host in ("", " "):
+            with self.subTest(smtp_host=smtp_host):
+                environment = dict(PRODUCTION_ENV)
+                environment["DJANGO_EMAIL_HOST"] = smtp_host
 
-        result = self.load_settings(environment)
+                result = self.load_settings(environment)
 
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("DJANGO_EMAIL_HOST es obligatorio", result.stderr)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                settings = json.loads(result.stdout)
+                self.assertEqual(
+                    settings["email_backend"],
+                    "django.core.mail.backends.dummy.EmailBackend",
+                )
 
     def test_production_requires_persistent_data_dir(self):
         invalid_paths = (
