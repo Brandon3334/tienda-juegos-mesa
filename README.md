@@ -60,6 +60,18 @@ La API devuelve JSON y permite únicamente consultas:
 - `GET /api/juegos/`: listar juegos, incluidos los no disponibles.
 - `GET /api/juegos/{id}/`: consultar un juego.
 
+El listado de juegos acepta filtros combinables y búsqueda por nombre sin distinguir mayúsculas:
+
+```text
+/api/juegos/?categoria=1
+/api/juegos/?search=catan
+/api/juegos/?disponible=true
+/api/juegos/?precio_min=10000
+/api/juegos/?precio_max=30000
+/api/juegos/?categoria=1&disponible=true
+```
+
+Los parámetros no válidos, rangos de precio invertidos y categorías inexistentes responden `400 Bad Request`.
 Los endpoints de juegos exponen los datos del catálogo, el stock, la disponibilidad y la ruta de imagen. No exponen usuarios, pedidos ni credenciales. Las operaciones de escritura responden `405 Method Not Allowed`.
 
 ## Instalación en Windows
@@ -159,9 +171,9 @@ Ejecutar:
 python manage.py test
 ```
 
-Actualmente existen 47 pruebas automatizadas para:
+Actualmente existen 56 pruebas automatizadas para:
 
-- Endpoints JSON públicos de categorías y juegos.
+- Endpoints JSON públicos de categorías y juegos, filtros, búsqueda y validación de parámetros.
 - Métodos de escritura rechazados por la API.
 - Registro, inicio y cierre de sesión.
 - Privacidad de Mis pedidos y comprobantes.

@@ -657,6 +657,12 @@ class PublicApiTests(APITestCase):
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(respuesta["Content-Type"], "application/json")
         self.assertEqual(len(respuesta.data), 2)
+        respuesta_con_formato = self.client.get(
+            reverse("api-juego-list"),
+            {"format": "json"},
+        )
+        self.assertEqual(respuesta_con_formato.status_code, 200)
+        self.assertEqual(respuesta_con_formato["Content-Type"], "application/json")
         juego = next(
             item for item in respuesta.data if item["id"] == self.juego.pk
         )
@@ -703,6 +709,115 @@ class PublicApiTests(APITestCase):
 
         self.assertEqual(respuesta.status_code, 404)
         self.assertEqual(respuesta["Content-Type"], "application/json")
+
+    def test_filtro_de_juegos_por_categoria(self):
+        respuesta = self.client.get(
+            reverse("api-juego-list"),
+            {"categoria": self.categoria.pk},
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual([juego["id"] for juego in respuesta.data], [self.juego.pk])
+
+    def test_busqueda_por_nombre_no_distingue_mayusculas(self):
+        respuesta = self.client.get(
+            reverse("api-juego-list"),
+            {"search": "jUeGo aPi"},
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual([juego["id"] for juego in respuesta.data], [self.juego.pk])
+
+    def test_filtro_de_disponibilidad(self):
+        url = reverse("api-juego-list")
+        for disponibilidad, juego_esperado in (
+            ("true", self.juego),
+            ("false", self.juego_no_disponible),
+        ):
+            with self.subTest(disponible=disponibilidad):
+                respuesta = self.client.get(
+                    url,
+                    {"disponible": disponibilidad},
+                )
+
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(
+                    [juego["id"] for juego in respuesta.data],
+                    [juego_esperado.pk],
+                )
+
+    def test_filtro_de_precio_minimo(self):
+        respuesta = self.client.get(
+            reverse("api-juego-list"),
+            {"precio_min": "10000"},
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual([juego["id"] for juego in respuesta.data], [self.juego.pk])
+
+    def test_filtro_de_precio_maximo(self):
+        respuesta = self.client.get(
+            reverse("api-juego-list"),
+            {"precio_max": "10000"},
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            [juego["id"] for juego in respuesta.data],
+            [self.juego_no_disponible.pk],
+        )
+
+    def test_filtros_de_juegos_se_pueden_combinar(self):
+        respuesta = self.client.get(
+            reverse("api-juego-list"),
+            {
+                "categoria": self.categoria.pk,
+                "disponible": "true",
+                "precio_min": "10000",
+                "precio_max": "15000",
+            },
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual([juego["id"] for juego in respuesta.data], [self.juego.pk])
+
+    def test_filtros_invalidos_devuelven_error_400_json(self):
+        url = reverse("api-juego-list")
+        consultas_invalidas = (
+            {"categoria": "texto"},
+            {"categoria": "999999999999999999999"},
+            {"disponible": "quizas"},
+            {"precio_min": "no-es-un-numero"},
+            {"precio_max": "-1"},
+            {"precio_min": "2147483648"},
+            {"precio_min": "20000", "precio_max": "10000"},
+            {"otro_parametro": "valor"},
+        )
+
+        for parametros in consultas_invalidas:
+            with self.subTest(parametros=parametros):
+                respuesta = self.client.get(url, parametros)
+
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertEqual(respuesta["Content-Type"], "application/json")
+
+    def test_categoria_inexistente_en_filtro_devuelve_error_400(self):
+        respuesta = self.client.get(
+            reverse("api-juego-list"),
+            {"categoria": "999999"},
+        )
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(respuesta["Content-Type"], "application/json")
+
+    def test_busqueda_sin_resultados_devuelve_lista_vacia(self):
+        respuesta = self.client.get(
+            reverse("api-juego-list"),
+            {"search": "nombre inexistente"},
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.data, [])
 
     def test_visitantes_no_pueden_escribir_en_recursos_api(self):
         urls = (
