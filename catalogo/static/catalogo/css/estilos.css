@@ -50,6 +50,24 @@ body {
     font-weight: bold;
 }
 
+.navegacion-principal {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem;
+}
+
+.navegacion-principal form {
+    margin: 0;
+}
+
+.navegacion-principal button {
+    min-height: 2rem;
+    padding: 0.25rem 0.6rem;
+    border: 1px solid white;
+    background: transparent;
+}
+
 .intro {
     padding: 2rem 0 1rem;
 }

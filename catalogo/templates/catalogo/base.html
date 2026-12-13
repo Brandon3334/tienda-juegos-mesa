@@ -11,10 +11,18 @@
     <header class="encabezado">
         <div class="contenedor encabezado-contenido">
             <a class="marca" href="{% url 'catalogo:catalogo' %}">Tienda de Juegos</a>
-            <nav aria-label="Navegación principal">
+            <nav class="navegacion-principal" aria-label="Navegación principal">
                 <a href="{% url 'catalogo:catalogo' %}">Catálogo</a>
-                <a href="{% url 'catalogo:iniciar_sesion' %}">Iniciar sesión</a>
-                <a href="{% url 'catalogo:registro_usuario' %}">Registrarse</a>
+                {% if user.is_authenticated %}
+                    <span>Hola, {{ user.username }}</span>
+                    <form action="{% url 'catalogo:cerrar_sesion' %}" method="post">
+                        {% csrf_token %}
+                        <button type="submit">Cerrar sesión</button>
+                    </form>
+                {% else %}
+                    <a href="{% url 'catalogo:iniciar_sesion' %}">Iniciar sesión</a>
+                    <a href="{% url 'catalogo:registro_usuario' %}">Registrarse</a>
+                {% endif %}
             </nav>
         </div>
     </header>

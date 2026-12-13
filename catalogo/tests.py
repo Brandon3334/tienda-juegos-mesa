@@ -1,5 +1,5 @@
 from django.contrib.auth.models import User
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 
 from .forms import PedidoForm
@@ -109,6 +109,11 @@ class RegistroUsuarioTests(TestCase):
             respuesta,
             f'href="{reverse("catalogo:iniciar_sesion")}"',
         )
+        self.assertContains(
+            respuesta,
+            f'href="{reverse("catalogo:registro_usuario")}"',
+        )
+        self.assertNotContains(respuesta, reverse("catalogo:cerrar_sesion"))
 
     def test_inicio_de_sesion_autentica_y_redirige_al_catalogo(self):
         password = "G4!T7r#vQ2zP9@kL5mN8"
@@ -125,6 +130,116 @@ class RegistroUsuarioTests(TestCase):
 
         self.assertRedirects(respuesta, reverse("catalogo:catalogo"))
         self.assertEqual(self.client.session["_auth_user_id"], str(usuario.pk))
+
+    def test_inicio_de_sesion_rechaza_contrasena_incorrecta(self):
+        User.objects.create_user(
+            username="usuario_login",
+            email="login@example.com",
+            password="G4!T7r#vQ2zP9@kL5mN8",
+        )
+
+        respuesta = self.client.post(
+            reverse("catalogo:iniciar_sesion"),
+            {"username": "usuario_login", "password": "ContrasenaIncorrecta!"},
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(respuesta.context["form"].non_field_errors())
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_navegacion_autenticada_muestra_usuario_y_cierre_de_sesion(self):
+        usuario = User.objects.create_user(
+            username="usuario_autenticado",
+            email="autenticado@example.com",
+            password="G4!T7r#vQ2zP9@kL5mN8",
+        )
+        self.client.force_login(usuario)
+
+        respuesta = self.client.get(reverse("catalogo:catalogo"))
+
+        self.assertContains(respuesta, "usuario_autenticado")
+        self.assertContains(
+            respuesta,
+            f'action="{reverse("catalogo:cerrar_sesion")}"',
+        )
+        self.assertContains(respuesta, 'method="post"')
+        self.assertContains(respuesta, 'name="csrfmiddlewaretoken"')
+        self.assertNotContains(respuesta, reverse("catalogo:iniciar_sesion"))
+        self.assertNotContains(respuesta, reverse("catalogo:registro_usuario"))
+
+    def test_cierre_de_sesion_post_finaliza_sesion_y_redirige(self):
+        usuario = User.objects.create_user(
+            username="usuario_cerrar",
+            email="cerrar@example.com",
+            password="G4!T7r#vQ2zP9@kL5mN8",
+        )
+        self.client.force_login(usuario)
+
+        respuesta = self.client.post(reverse("catalogo:cerrar_sesion"))
+
+        self.assertRedirects(respuesta, reverse("catalogo:catalogo"))
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_cierre_de_sesion_rechaza_get_y_conserva_sesion(self):
+        usuario = User.objects.create_user(
+            username="usuario_get_logout",
+            email="getlogout@example.com",
+            password="G4!T7r#vQ2zP9@kL5mN8",
+        )
+        self.client.force_login(usuario)
+
+        respuesta = self.client.get(reverse("catalogo:cerrar_sesion"))
+
+        self.assertEqual(respuesta.status_code, 405)
+        self.assertEqual(
+            self.client.session["_auth_user_id"],
+            str(usuario.pk),
+        )
+
+    def test_cierre_de_sesion_requiere_csrf(self):
+        usuario = User.objects.create_user(
+            username="usuario_csrf_logout",
+            email="csrflogout@example.com",
+            password="G4!T7r#vQ2zP9@kL5mN8",
+        )
+        cliente = Client(enforce_csrf_checks=True)
+        cliente.force_login(usuario)
+
+        sin_token = cliente.post(reverse("catalogo:cerrar_sesion"))
+
+        self.assertEqual(sin_token.status_code, 403)
+        self.assertEqual(
+            cliente.session["_auth_user_id"],
+            str(usuario.pk),
+        )
+
+        cliente.get(reverse("catalogo:iniciar_sesion"))
+        token = cliente.cookies["csrftoken"].value
+        con_token = cliente.post(
+            reverse("catalogo:cerrar_sesion"),
+            HTTP_X_CSRFTOKEN=token,
+        )
+
+        self.assertRedirects(con_token, reverse("catalogo:catalogo"))
+        self.assertNotIn("_auth_user_id", cliente.session)
+
+    def test_catalogo_publico_se_accede_despues_del_cierre(self):
+        usuario = User.objects.create_user(
+            username="usuario_catalogo",
+            email="catalogo@example.com",
+            password="G4!T7r#vQ2zP9@kL5mN8",
+        )
+        self.client.force_login(usuario)
+
+        self.client.post(reverse("catalogo:cerrar_sesion"))
+        respuesta = self.client.get(reverse("catalogo:catalogo"))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertContains(
+            respuesta,
+            f'href="{reverse("catalogo:iniciar_sesion")}"',
+        )
 
 
 class PedidoFlowTests(TestCase):

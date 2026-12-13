@@ -1,4 +1,4 @@
-from django.contrib.auth.views import LoginView
+from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
 from . import views
@@ -16,6 +16,11 @@ urlpatterns = [
             next_page="catalogo:catalogo",
         ),
         name="iniciar_sesion",
+    ),
+    path(
+        "accounts/logout/",
+        LogoutView.as_view(next_page="catalogo:catalogo"),
+        name="cerrar_sesion",
     ),
     path("juego/<int:juego_id>/", views.detalle_juego, name="detalle_juego"),
     path("juego/<int:juego_id>/pedido/", views.crear_pedido, name="crear_pedido"),
