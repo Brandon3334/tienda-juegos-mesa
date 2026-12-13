@@ -1,6 +1,6 @@
 # Tienda de Juegos de Mesa
 
-Aplicación web desarrollada con Django para administrar y consultar un catálogo de juegos de mesa, controlar stock y registrar pedidos públicos sin exigir inicio de sesión.
+Aplicación web desarrollada con Django para administrar y consultar un catálogo de juegos de mesa, controlar stock y registrar pedidos asociados a usuarios autenticados.
 
 ## Funcionalidades
 
@@ -13,12 +13,15 @@ Aplicación web desarrollada con Django para administrar y consultar un catálog
 - Filtro por categoría.
 - Detalle del juego.
 - Estados Disponible y Agotado.
-- Formulario público de pedidos.
+- Registro e inicio y cierre de sesión.
+- Pedidos disponibles para usuarios autenticados.
+- Sección Mis pedidos filtrada por usuario.
 - Validaciones de nombre, correo, teléfono y cantidad.
 - Cantidad máxima de 5 unidades.
 - Descuento transaccional y seguro de stock.
 - Código único de pedido con formato `PED-XXXXXXXX`.
-- Comprobante de pedido.
+- Comprobantes privados para el propietario del pedido.
+- Acceso de personal autorizado a comprobantes históricos sin propietario.
 - Prevención de pedidos duplicados al recargar mediante POST-Redirect-GET.
 - Usuario administrador.
 - Usuario de personal Bodega con permisos limitados.
@@ -143,8 +146,12 @@ Ejecutar:
 python manage.py test
 ```
 
-Actualmente existen 17 pruebas automatizadas para:
+Actualmente existen 40 pruebas automatizadas para:
 
+- Registro, inicio y cierre de sesión.
+- Privacidad de Mis pedidos y comprobantes.
+- Asociación de pedidos al usuario autenticado.
+- Conservación y acceso autorizado a pedidos históricos.
 - Validaciones del formulario.
 - Límites de cantidad.
 - Correo y teléfono.

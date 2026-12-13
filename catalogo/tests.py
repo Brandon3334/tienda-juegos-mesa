@@ -1,6 +1,7 @@
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, Permission, User
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from .forms import PedidoForm
 from .models import Categoria, Juego, Pedido
@@ -299,6 +300,17 @@ class PedidoFlowTests(TestCase):
             "cantidad": cantidad,
         }
 
+    def crear_pedido(self, usuario, codigo, cantidad=1):
+        return Pedido.objects.create(
+            usuario=usuario,
+            juego=self.juego,
+            nombre_cliente="Cliente de prueba",
+            correo="cliente@example.com",
+            telefono="+56 9 1234 5678",
+            cantidad=cantidad,
+            codigo=codigo,
+        )
+
     def test_formulario_acepta_datos_validos_y_normaliza(self):
         formulario = PedidoForm(data=self.datos_formulario())
         self.assertTrue(formulario.is_valid())
@@ -393,6 +405,116 @@ class PedidoFlowTests(TestCase):
         self.assertEqual(pedido.usuario, self.usuario)
         self.assertNotEqual(pedido.usuario, self.otro_usuario)
 
+    def test_mis_pedidos_muestra_solo_los_del_usuario_y_su_total(self):
+        propio = self.crear_pedido(self.usuario, "PED-MIO00001", cantidad=2)
+        ajeno = self.crear_pedido(self.otro_usuario, "PED-OTRO0001")
+
+        respuesta = self.client.get(reverse("catalogo:mis_pedidos"))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, propio.codigo)
+        self.assertContains(respuesta, "Juego de prueba")
+        self.assertContains(respuesta, "2")
+        self.assertContains(
+            respuesta,
+            timezone.localtime(propio.fecha_hora).strftime("%d/%m/%Y"),
+        )
+        self.assertContains(respuesta, "$20.000")
+        self.assertContains(
+            respuesta,
+            reverse("catalogo:comprobante_pedido", args=[propio.codigo]),
+        )
+        self.assertNotContains(respuesta, ajeno.codigo)
+
+    def test_usuario_sin_pedidos_ve_lista_vacia(self):
+        respuesta = self.client.get(reverse("catalogo:mis_pedidos"))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "Aún no tienes pedidos.")
+
+    def test_visitante_no_puede_consultar_mis_pedidos(self):
+        url = reverse("catalogo:mis_pedidos")
+        respuesta = Client().get(url)
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(
+            respuesta.url,
+            f"{reverse('catalogo:iniciar_sesion')}?next={url}",
+        )
+
+    def test_visitante_no_puede_consultar_comprobante(self):
+        pedido = self.crear_pedido(self.usuario, "PED-PRIV001")
+
+        respuesta = Client().get(
+            reverse("catalogo:comprobante_pedido", args=[pedido.codigo])
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertNotContains(respuesta, pedido.correo, status_code=302)
+
+    def test_usuario_no_puede_consultar_comprobante_ajeno(self):
+        pedido_ajeno = self.crear_pedido(
+            self.otro_usuario,
+            "PED-AJEN0001",
+        )
+
+        respuesta = self.client.get(
+            reverse("catalogo:comprobante_pedido", args=[pedido_ajeno.codigo])
+        )
+
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertNotContains(respuesta, pedido_ajeno.correo, status_code=404)
+
+    def test_codigo_manipulado_no_da_acceso_al_comprobante(self):
+        pedido = self.crear_pedido(self.usuario, "PED-PRPI0001")
+        codigo_manipulado = pedido.codigo[:-1] + "2"
+
+        respuesta = self.client.get(
+            reverse("catalogo:comprobante_pedido", args=[codigo_manipulado])
+        )
+
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertNotContains(respuesta, pedido.correo, status_code=404)
+
+    def test_pedido_historico_no_es_visible_para_usuario_regular(self):
+        pedido_historico = self.crear_pedido(None, "PED-HIST001")
+
+        respuesta = self.client.get(
+            reverse("catalogo:comprobante_pedido", args=[pedido_historico.codigo])
+        )
+
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertIsNone(pedido_historico.usuario_id)
+
+    def test_staff_con_permiso_existente_consulta_historico_no_pedidos_ajenos(self):
+        permiso = Permission.objects.get(
+            content_type__app_label="catalogo",
+            content_type__model="pedido",
+            codename="view_pedido",
+        )
+        grupo, _ = Group.objects.get_or_create(name="Bodega")
+        grupo.permissions.add(permiso)
+        staff = User.objects.create_user(
+            username="bodega_comprobantes",
+            password="G4!T7r#vQ2zP9@kL5mN8",
+            is_staff=True,
+        )
+        staff.groups.add(grupo)
+        historico = self.crear_pedido(None, "PED-HIST002")
+        ajeno = self.crear_pedido(self.otro_usuario, "PED-OTRO0002")
+        cliente_staff = Client()
+        cliente_staff.force_login(staff)
+
+        respuesta_historico = cliente_staff.get(
+            reverse("catalogo:comprobante_pedido", args=[historico.codigo])
+        )
+        respuesta_ajeno = cliente_staff.get(
+            reverse("catalogo:comprobante_pedido", args=[ajeno.codigo])
+        )
+
+        self.assertEqual(respuesta_historico.status_code, 200)
+        self.assertEqual(respuesta_ajeno.status_code, 404)
+
     def test_no_permite_pedir_mas_que_el_stock(self):
         respuesta = self.client.post(
             reverse("catalogo:crear_pedido", args=[self.juego.id]),
@@ -446,6 +568,8 @@ class PedidoFlowTests(TestCase):
             reverse("catalogo:comprobante_pedido", args=[codigo])
         )
         self.assertEqual(respuesta.status_code, 200)
+        self.assertContains(respuesta, "Ana Pérez")
+        self.assertContains(respuesta, "$10.000")
 
     def test_comprobante_y_recarga_no_duplican_pedido_ni_stock(self):
         respuesta = self.client.post(

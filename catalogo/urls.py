@@ -22,6 +22,7 @@ urlpatterns = [
         LogoutView.as_view(next_page="catalogo:catalogo"),
         name="cerrar_sesion",
     ),
+    path("mis-pedidos/", views.mis_pedidos, name="mis_pedidos"),
     path("juego/<int:juego_id>/", views.detalle_juego, name="detalle_juego"),
     path("juego/<int:juego_id>/pedido/", views.crear_pedido, name="crear_pedido"),
     path(

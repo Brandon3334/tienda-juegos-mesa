@@ -118,14 +118,23 @@ def crear_pedido(request, juego_id):
     )
 
 
+@login_required
+def mis_pedidos(request):
+    pedidos = Pedido.objects.filter(usuario=request.user).select_related("juego")
+    return render(request, "catalogo/mis_pedidos.html", {"pedidos": pedidos})
+
+
+@login_required
 def comprobante_pedido(request, codigo):
-    pedido = get_object_or_404(
-        Pedido.objects.select_related("juego", "juego__categoria"),
-        codigo=codigo,
-    )
-    total = pedido.juego.precio * pedido.cantidad
+    pedidos = Pedido.objects.select_related("juego", "juego__categoria")
+    if request.user.is_staff and request.user.has_perm("catalogo.view_pedido"):
+        pedidos = pedidos.filter(Q(usuario=request.user) | Q(usuario__isnull=True))
+    else:
+        pedidos = pedidos.filter(usuario=request.user)
+
+    pedido = get_object_or_404(pedidos, codigo=codigo)
     return render(
         request,
         "catalogo/comprobante_pedido.html",
-        {"pedido": pedido, "total": total},
+        {"pedido": pedido, "total": pedido.total},
     )

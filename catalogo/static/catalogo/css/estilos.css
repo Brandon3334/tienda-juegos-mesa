@@ -293,6 +293,29 @@ button {
     text-align: center;
 }
 
+.tabla-pedidos-contenedor {
+    overflow-x: auto;
+    margin-bottom: 2rem;
+}
+
+.tabla-pedidos {
+    width: 100%;
+    border-collapse: collapse;
+    background: white;
+}
+
+.tabla-pedidos th,
+.tabla-pedidos td {
+    padding: 0.75rem;
+    border: 1px solid var(--borde);
+    text-align: left;
+}
+
+.tabla-pedidos th {
+    background: #e5edf2;
+    color: var(--azul);
+}
+
 .detalle {
     display: grid;
     grid-template-columns: minmax(260px, 1fr) minmax(280px, 1fr);

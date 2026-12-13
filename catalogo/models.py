@@ -82,3 +82,7 @@ class Pedido(models.Model):
 
     def __str__(self):
         return f"{self.codigo} - {self.nombre_cliente}"
+
+    @property
+    def total(self):
+        return self.juego.precio * self.cantidad
