@@ -196,10 +196,11 @@ El valor mostrado es un ejemplo y debe reemplazarse localmente. No debe escribir
 
 ## Usuarios y permisos
 
-- Existe un superusuario llamado `admin`.
-- Existe un usuario de personal llamado `bodega`.
-- `bodega` pertenece al grupo `Bodega`.
-- `bodega` tiene permisos limitados sobre categorías, juegos y pedidos.
+- Existe un superusuario llamado `admin`, con acceso completo a categorías, juegos y pedidos.
+- Existe un usuario de personal llamado `bodega`, miembro del grupo `Bodega`.
+- Bodega tiene `add`, `change` y `view` sobre categorías y juegos, y `view` sobre pedidos.
+- Bodega no tiene permisos de usuarios/grupos ni `delete_pedido`; tampoco puede consultar pedidos ajenos mediante la API privada.
+- `change_juego` es un permiso de modelo completo de Django Admin: permite editar otros campos del juego además del stock. No es una autorización limitada por campo.
 - Las contraseñas no se incluyen en el repositorio ni en esta documentación.
 
 ## Pruebas
@@ -210,11 +211,12 @@ Ejecutar:
 python manage.py test
 ```
 
-Actualmente existen 78 pruebas automatizadas para:
+Actualmente existen 84 pruebas automatizadas para:
 
 - Endpoints JSON públicos de categorías y juegos, filtros, búsqueda y validación de parámetros.
 - Emisión y renovación de tokens JWT, credenciales incorrectas, tokens inválidos/expirados y API pública.
 - Aislamiento de pedidos por usuario, creación autenticada, stock, validaciones y métodos de escritura rechazados.
+- Acceso de superusuario y Bodega al Admin, límites de usuarios/grupos/eliminación y actualización autorizada de stock.
 - Métodos de escritura rechazados por la API.
 - Registro, inicio y cierre de sesión.
 - Privacidad de Mis pedidos y comprobantes.

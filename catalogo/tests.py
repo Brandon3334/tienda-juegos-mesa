@@ -1230,3 +1230,237 @@ class PrivatePedidoApiTests(APITestCase):
         self.assertNotIn("historico@example.com", str(listado.data))
         self.assertEqual(detalle.status_code, 404)
         self.assertIsNone(historico.usuario_id)
+
+
+class AdminPermissionTests(TestCase):
+    password = "AdminTests!StrongPassword42"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.superusuario = User.objects.create_superuser(
+            username="superusuario_pruebas",
+            email="admin@example.com",
+            password=cls.password,
+        )
+        cls.cliente = User.objects.create_user(
+            username="cliente_admin_pruebas",
+            password=cls.password,
+        )
+        cls.grupo_bodega = Group.objects.create(name="Bodega")
+
+        permisos_bodega = []
+        permisos_por_modelo = {
+            "categoria": ("add", "change", "view"),
+            "juego": ("add", "change", "view"),
+            "pedido": ("view",),
+        }
+        for modelo, acciones in permisos_por_modelo.items():
+            permisos_bodega.extend(
+                Permission.objects.get(
+                    content_type__app_label="catalogo",
+                    content_type__model=modelo,
+                    codename=f"{accion}_{modelo}",
+                )
+                for accion in acciones
+            )
+        cls.grupo_bodega.permissions.set(permisos_bodega)
+
+        cls.bodega = User.objects.create_user(
+            username="bodega_pruebas",
+            password=cls.password,
+            is_staff=True,
+        )
+        cls.bodega.groups.add(cls.grupo_bodega)
+
+        cls.categoria = Categoria.objects.create(nombre="Admin pruebas")
+        cls.juego = Juego.objects.create(
+            categoria=cls.categoria,
+            nombre="Juego admin",
+            descripcion="Juego para pruebas administrativas.",
+            imagen="juegos/admin-pruebas.png",
+            precio=12000,
+            cantidad_jugadores=4,
+            edad_minima=8,
+            stock=5,
+            disponible=True,
+        )
+        cls.pedido = Pedido.objects.create(
+            usuario=cls.cliente,
+            juego=cls.juego,
+            nombre_cliente="Cliente administrativo",
+            correo="cliente.admin@example.com",
+            telefono="+56 9 1234 5678",
+            cantidad=1,
+            codigo="PED-ADMIN001",
+        )
+
+    def test_superusuario_administra_categorias_juegos_y_pedidos(self):
+        self.client.force_login(self.superusuario)
+
+        self.assertEqual(
+            self.client.get(reverse("admin:index")).status_code,
+            200,
+        )
+        for nombre_modelo in ("categoria", "juego", "pedido"):
+            with self.subTest(modelo=nombre_modelo):
+                respuesta = self.client.get(
+                    reverse(f"admin:catalogo_{nombre_modelo}_changelist")
+                )
+                self.assertEqual(respuesta.status_code, 200)
+                for accion in ("add", "change", "delete", "view"):
+                    self.assertTrue(
+                        self.superusuario.has_perm(
+                            f"catalogo.{accion}_{nombre_modelo}"
+                        )
+                    )
+
+    def test_bodega_accede_al_admin_y_consulta_catalogo_y_pedidos(self):
+        self.client.force_login(self.bodega)
+
+        self.assertEqual(
+            self.client.get(reverse("admin:index")).status_code,
+            200,
+        )
+        for nombre_modelo in ("categoria", "juego", "pedido"):
+            with self.subTest(modelo=nombre_modelo):
+                respuesta = self.client.get(
+                    reverse(f"admin:catalogo_{nombre_modelo}_changelist")
+                )
+                self.assertEqual(respuesta.status_code, 200)
+
+        respuesta_juegos = self.client.get(
+            reverse("admin:catalogo_juego_changelist")
+        )
+        self.assertContains(respuesta_juegos, str(self.juego.stock))
+
+    def test_bodega_actualiza_stock_con_permiso_change_juego(self):
+        self.client.force_login(self.bodega)
+        url = reverse("admin:catalogo_juego_change", args=[self.juego.pk])
+
+        respuesta = self.client.post(
+            url,
+            {
+                "categoria": self.categoria.pk,
+                "nombre": self.juego.nombre,
+                "descripcion": self.juego.descripcion,
+                "precio": self.juego.precio,
+                "cantidad_jugadores": self.juego.cantidad_jugadores,
+                "edad_minima": self.juego.edad_minima,
+                "stock": 12,
+                "disponible": "on",
+                "_save": "Guardar",
+            },
+        )
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.juego.refresh_from_db()
+        self.assertEqual(self.juego.stock, 12)
+
+    def test_bodega_no_administra_usuarios_permisos_ni_elimina_pedidos(self):
+        self.client.force_login(self.bodega)
+        permisos_originales = set(
+            self.grupo_bodega.permissions.values_list("pk", flat=True)
+        )
+
+        rutas_prohibidas = (
+            reverse("admin:auth_user_changelist"),
+            reverse("admin:auth_user_add"),
+            reverse("admin:auth_user_change", args=[self.cliente.pk]),
+            reverse("admin:auth_group_add"),
+            reverse(
+                "admin:auth_group_change",
+                args=[self.grupo_bodega.pk],
+            ),
+        )
+        for url in rutas_prohibidas:
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url).status_code, 403)
+
+        respuesta_grupo = self.client.post(
+            reverse(
+                "admin:auth_group_change",
+                args=[self.grupo_bodega.pk],
+            ),
+            {
+                "name": "Bodega privilegiada",
+                "permissions": list(permisos_originales),
+            },
+        )
+        self.assertEqual(respuesta_grupo.status_code, 403)
+        respuesta_usuario = self.client.post(
+            reverse("admin:auth_user_change", args=[self.cliente.pk]),
+            {
+                "username": self.cliente.username,
+                "is_staff": "on",
+                "is_superuser": "on",
+                "_save": "Guardar",
+            },
+        )
+        self.assertEqual(respuesta_usuario.status_code, 403)
+        respuesta_alta_usuario = self.client.post(
+            reverse("admin:auth_user_add"),
+            {
+                "username": "usuario_escalado",
+                "password1": self.password,
+                "password2": self.password,
+                "is_staff": "on",
+                "is_superuser": "on",
+                "_save": "Guardar",
+            },
+        )
+        self.assertEqual(respuesta_alta_usuario.status_code, 403)
+        self.assertFalse(
+            User.objects.get(pk=self.cliente.pk).is_superuser
+        )
+        self.assertFalse(User.objects.filter(username="usuario_escalado").exists())
+
+        url_eliminar_pedido = reverse(
+            "admin:catalogo_pedido_delete",
+            args=[self.pedido.pk],
+        )
+        self.assertEqual(self.client.get(url_eliminar_pedido).status_code, 403)
+        self.assertEqual(
+            self.client.post(url_eliminar_pedido, {"post": "yes"}).status_code,
+            403,
+        )
+        self.assertTrue(Pedido.objects.filter(pk=self.pedido.pk).exists())
+        self.assertEqual(
+            set(self.grupo_bodega.permissions.values_list("pk", flat=True)),
+            permisos_originales,
+        )
+
+        self.assertFalse(self.bodega.has_perm("auth.view_user"))
+        self.assertFalse(self.bodega.has_perm("auth.change_group"))
+        self.assertFalse(self.bodega.has_perm("catalogo.delete_pedido"))
+
+    def test_cliente_normal_no_accede_al_panel_administrativo(self):
+        self.client.force_login(self.cliente)
+
+        respuesta = self.client.get(reverse("admin:index"))
+
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertIn(reverse("admin:login"), respuesta.url)
+
+    def test_bodega_no_consulta_pedidos_ajenos_mediante_api_privada(self):
+        cliente_api = APIClient()
+        respuesta_token = cliente_api.post(
+            reverse("token_obtain_pair"),
+            {
+                "username": self.bodega.username,
+                "password": self.password,
+            },
+            format="json",
+        )
+        cliente_api.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {respuesta_token.data['access']}"
+        )
+
+        respuesta_lista = cliente_api.get(reverse("api-pedido-list"))
+        respuesta_detalle = cliente_api.get(
+            reverse("api-pedido-detail", args=[self.pedido.pk])
+        )
+
+        self.assertEqual(respuesta_lista.status_code, 200)
+        self.assertEqual(respuesta_lista.data, [])
+        self.assertEqual(respuesta_detalle.status_code, 404)
+        self.assertNotIn(self.pedido.codigo, str(respuesta_detalle.data))

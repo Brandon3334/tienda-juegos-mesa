@@ -30,7 +30,9 @@ La inteligencia artificial se utilizó por etapas:
 19. API privada de pedidos protegida por JWT y filtrada por propietario.
 20. Extracción del servicio transaccional de compra para reutilizar validaciones y stock entre HTML y API.
 21. Pruebas de privacidad, sobrestock, rollback y conservación de pedidos históricos.
-22. Documentación y revisión final.
+22. Revisión de permisos efectivos del superusuario y del grupo Bodega.
+23. Pruebas de acceso al Admin, límites de privilegios y cambios autorizados de stock.
+24. Documentación y revisión final.
 
 El proyecto no se construyó completo de una sola vez. Cada etapa fue comprobada antes de continuar y se realizaron commits después de cada avance estable. Los resultados se probaron manualmente y los errores se analizaron antes de realizar modificaciones.
 
@@ -57,6 +59,7 @@ El estudiante revisó el funcionamiento de las funcionalidades. Las contraseñas
 - Configurar JWT para la API con access y refresh tokens, manteniendo separada la autenticación HTML con sesiones Django.
 - Implementar endpoints privados de pedidos que filtren por el usuario autenticado y asignen el propietario exclusivamente desde el token.
 - Reutilizar la lógica de compra del catálogo HTML mediante un servicio compartido y una actualización condicional de stock dentro de una transacción atómica.
+- Verificar los permisos existentes de Django Admin y probar acceso de superusuario, Bodega y clientes sin cambiar asignaciones que ya cumplen los requisitos.
 
 ## Código generado o apoyado por IA
 
@@ -94,6 +97,7 @@ La inteligencia artificial apoyó la creación o revisión de:
 - Pruebas de filtros API individuales y combinados, búsqueda case-insensitive, parámetros inválidos, categoría inexistente y búsquedas sin resultados.
 - Pruebas de autenticación y renovación JWT, rechazo de credenciales/tokens inválidos o expirados, acceso público al catálogo y continuidad del inicio de sesión tradicional.
 - Pruebas de aislamiento de pedidos por usuario, compras JWT, rechazo de propietario enviado por el cliente, validación de stock/cantidad, rollback transaccional y exclusión de pedidos históricos.
+- Pruebas de permisos efectivos en el Admin, edición autorizada de stock, rechazo de administración de usuarios/grupos y eliminación de pedidos por Bodega, y acceso denegado a clientes normales.
 - Comprobación del historial Git.
 
 ## Limitaciones y decisiones
