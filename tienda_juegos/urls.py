@@ -21,6 +21,7 @@ from django.conf.urls.static import static
 
 urlpatterns = [
     path('admin/', admin.site.urls),
+    path('api/', include('catalogo.api_urls')),
     path('', include('catalogo.urls')),
 ]
 

@@ -22,6 +22,7 @@ Aplicación web desarrollada con Django para administrar y consultar un catálog
 - Código único de pedido con formato `PED-XXXXXXXX`.
 - Comprobantes privados para el propietario del pedido.
 - Acceso de personal autorizado a comprobantes históricos sin propietario.
+- API REST JSON pública de solo lectura para categorías y juegos.
 - Prevención de pedidos duplicados al recargar mediante POST-Redirect-GET.
 - Usuario administrador.
 - Usuario de personal Bodega con permisos limitados.
@@ -31,6 +32,7 @@ Aplicación web desarrollada con Django para administrar y consultar un catálog
 
 - Python 3.15.2
 - Django 6.1.3
+- Django REST Framework 3.18.3
 - SQLite
 - HTML5
 - CSS3
@@ -48,6 +50,17 @@ Aplicación web desarrollada con Django para administrar y consultar un catálog
 - `db.sqlite3`: base de datos SQLite incluida para la evaluación.
 - `manage.py`: utilidad de administración de Django.
 - `requirements.txt`: dependencias necesarias para instalar el proyecto.
+
+## API pública
+
+La API devuelve JSON y permite únicamente consultas:
+
+- `GET /api/categorias/`: listar categorías.
+- `GET /api/categorias/{id}/`: consultar una categoría.
+- `GET /api/juegos/`: listar juegos, incluidos los no disponibles.
+- `GET /api/juegos/{id}/`: consultar un juego.
+
+Los endpoints de juegos exponen los datos del catálogo, el stock, la disponibilidad y la ruta de imagen. No exponen usuarios, pedidos ni credenciales. Las operaciones de escritura responden `405 Method Not Allowed`.
 
 ## Instalación en Windows
 
@@ -146,8 +159,10 @@ Ejecutar:
 python manage.py test
 ```
 
-Actualmente existen 40 pruebas automatizadas para:
+Actualmente existen 47 pruebas automatizadas para:
 
+- Endpoints JSON públicos de categorías y juegos.
+- Métodos de escritura rechazados por la API.
 - Registro, inicio y cierre de sesión.
 - Privacidad de Mis pedidos y comprobantes.
 - Asociación de pedidos al usuario autenticado.

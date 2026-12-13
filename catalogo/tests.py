@@ -2,6 +2,7 @@ from django.contrib.auth.models import Group, Permission, User
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
+from rest_framework.test import APITestCase
 
 from .forms import PedidoForm
 from .models import Categoria, Juego, Pedido
@@ -589,3 +590,134 @@ class PedidoFlowTests(TestCase):
             reverse("catalogo:comprobante_pedido", args=["PED-XXXXXXXX"])
         )
         self.assertEqual(respuesta.status_code, 404)
+
+
+class PublicApiTests(APITestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.categoria = Categoria.objects.create(nombre="API Estrategia")
+        cls.otra_categoria = Categoria.objects.create(nombre="API Familiar")
+        cls.juego = Juego.objects.create(
+            categoria=cls.categoria,
+            nombre="Juego API",
+            descripcion="Descripción pública.",
+            imagen="juegos/catan.png",
+            precio=12000,
+            cantidad_jugadores=4,
+            edad_minima=8,
+            stock=5,
+            disponible=True,
+        )
+        cls.juego_no_disponible = Juego.objects.create(
+            categoria=cls.otra_categoria,
+            nombre="Juego no disponible API",
+            descripcion="No disponible para compra.",
+            imagen="juegos/dixit.png",
+            precio=9000,
+            cantidad_jugadores=3,
+            edad_minima=6,
+            stock=0,
+            disponible=False,
+        )
+
+    def test_listado_publico_de_categorias_es_json(self):
+        respuesta = self.client.get(reverse("api-categoria-list"))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta["Content-Type"], "application/json")
+        self.assertEqual(len(respuesta.data), 2)
+        self.assertEqual(
+            set(respuesta.data[0]),
+            {"id", "nombre"},
+        )
+        self.assertNotIn("_auth_user_id", self.client.session)
+
+    def test_detalle_de_categoria_existente(self):
+        respuesta = self.client.get(
+            reverse("api-categoria-detail", args=[self.categoria.pk])
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.data, {
+            "id": self.categoria.pk,
+            "nombre": "API Estrategia",
+        })
+
+    def test_categoria_inexistente_devuelve_404_json(self):
+        respuesta = self.client.get(
+            reverse("api-categoria-detail", args=[999999])
+        )
+
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertEqual(respuesta["Content-Type"], "application/json")
+
+    def test_listado_publico_de_juegos_incluye_no_disponibles_y_solo_datos_publicos(self):
+        respuesta = self.client.get(reverse("api-juego-list"))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta["Content-Type"], "application/json")
+        self.assertEqual(len(respuesta.data), 2)
+        juego = next(
+            item for item in respuesta.data if item["id"] == self.juego.pk
+        )
+        self.assertEqual(
+            set(juego),
+            {
+                "id",
+                "nombre",
+                "descripcion",
+                "precio",
+                "categoria",
+                "disponible",
+                "stock",
+                "imagen",
+            },
+        )
+        self.assertEqual(juego["categoria"]["nombre"], "API Estrategia")
+        self.assertEqual(juego["precio"], 12000)
+        self.assertEqual(juego["stock"], 5)
+        self.assertTrue(juego["disponible"])
+        self.assertTrue(juego["imagen"].endswith("/media/juegos/catan.png"))
+        self.assertTrue(
+            any(
+                item["id"] == self.juego_no_disponible.pk
+                and item["disponible"] is False
+                and item["stock"] == 0
+                for item in respuesta.data
+            )
+        )
+
+    def test_detalle_de_juego_existente(self):
+        respuesta = self.client.get(
+            reverse("api-juego-detail", args=[self.juego.pk])
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.data["nombre"], "Juego API")
+        self.assertEqual(respuesta.data["categoria"]["id"], self.categoria.pk)
+
+    def test_juego_inexistente_devuelve_404_json(self):
+        respuesta = self.client.get(
+            reverse("api-juego-detail", args=[999999])
+        )
+
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertEqual(respuesta["Content-Type"], "application/json")
+
+    def test_visitantes_no_pueden_escribir_en_recursos_api(self):
+        urls = (
+            reverse("api-categoria-list"),
+            reverse("api-categoria-detail", args=[self.categoria.pk]),
+            reverse("api-juego-list"),
+            reverse("api-juego-detail", args=[self.juego.pk]),
+        )
+        for url in urls:
+            for metodo in ("post", "put", "patch", "delete"):
+                with self.subTest(url=url, metodo=metodo):
+                    respuesta = getattr(self.client, metodo)(
+                        url,
+                        data={},
+                        format="json",
+                    )
+                    self.assertEqual(respuesta.status_code, 405)
+                    self.assertEqual(respuesta["Content-Type"], "application/json")
