@@ -78,7 +78,7 @@ Los endpoints de juegos exponen los datos del catálogo, el stock, la disponibil
 
 ## Autenticación JWT
 
-La autenticación JWT se limita a la API; el inicio de sesión HTML continúa usando sesiones Django. Los endpoints del catálogo siguen siendo públicos y no se implementa todavía una API privada de pedidos.
+La autenticación JWT se limita a la API; el inicio de sesión HTML continúa usando sesiones Django. Los endpoints del catálogo siguen siendo públicos. La API privada de pedidos exige un access token.
 
 - `POST /api/token/`: recibe `username` y `password`; devuelve `access` y `refresh`.
 - `POST /api/token/refresh/`: recibe `refresh`; devuelve un nuevo `access`.
@@ -88,6 +88,30 @@ La autenticación JWT se limita a la API; el inicio de sesión HTML continúa us
 Para una API que requiera autenticación, el access token se envía en el encabezado `Authorization: Bearer <access>`. No se guarda ningún token en el proyecto ni se inserta en páginas HTML. Los tokens se firman con la `SECRET_KEY` de Django; configura `DJANGO_SECRET_KEY` desde una variable de entorno estable y privada. No se instaló la aplicación de blacklist, por lo que esta etapa no requiere migraciones.
 
 Se fijó Simple JWT 5.5.1, cuyos requisitos publicados admiten Django ≥4.2, DRF ≥3.14 y Python ≥3.9. Sus clasificadores publicados llegan a Django 5.2 y Python 3.13; el proyecto usa Django 6.1.3 y Python 3.15.2, combinación fuera de esos clasificadores que se verificó localmente con `check` y las pruebas del proyecto.
+
+## API privada de pedidos
+
+Todas estas rutas requieren `Authorization: Bearer <access>` y devuelven únicamente pedidos cuyo propietario es el usuario del token:
+
+- `GET /api/pedidos/`: listar pedidos propios; los pedidos históricos sin usuario quedan excluidos.
+- `GET /api/pedidos/{id}/`: consultar un pedido propio. Pedidos ajenos o históricos responden `404`.
+- `POST /api/pedidos/`: crear una compra. El cuerpo usa `juego` (ID), `nombre_cliente`, `correo`, `telefono` y `cantidad`.
+
+Ejemplo de cuerpo JSON:
+
+```json
+{
+  "juego": 1,
+  "nombre_cliente": "Nombre del comprador",
+  "correo": "comprador@example.com",
+  "telefono": "+56 9 1234 5678",
+  "cantidad": 1
+}
+```
+
+La compra reutiliza las validaciones de `PedidoForm` y el mismo servicio de creación que el catálogo HTML. El servidor asigna el usuario y el código; `usuario` y `usuario_id` no son campos aceptados. La reserva de stock es una actualización condicional dentro de una transacción atómica para evitar ventas por sobrestock. `PUT`, `PATCH` y `DELETE` no están permitidos.
+
+SQLite no aplica bloqueos de fila con `select_for_update`; el servicio usa una actualización condicional del stock para que compras simultáneas no sobrevendan unidades. SQLite sigue serializando escrituras, por lo que una contención alta puede causar un timeout; la transacción revierte el descuento y el pedido juntos.
 
 ## Instalación en Windows
 
@@ -186,10 +210,11 @@ Ejecutar:
 python manage.py test
 ```
 
-Actualmente existen 64 pruebas automatizadas para:
+Actualmente existen 78 pruebas automatizadas para:
 
 - Endpoints JSON públicos de categorías y juegos, filtros, búsqueda y validación de parámetros.
 - Emisión y renovación de tokens JWT, credenciales incorrectas, tokens inválidos/expirados y API pública.
+- Aislamiento de pedidos por usuario, creación autenticada, stock, validaciones y métodos de escritura rechazados.
 - Métodos de escritura rechazados por la API.
 - Registro, inicio y cierre de sesión.
 - Privacidad de Mis pedidos y comprobantes.

@@ -1,14 +1,16 @@
-import secrets
-
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
-from django.shortcuts import redirect, render
 from django.db.models import Q
-from django.shortcuts import get_object_or_404
-from django.db import transaction
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import PedidoForm, RegistroUsuarioForm
 from .models import Categoria, Juego, Pedido
+from .services import (
+    JuegoNoDisponible,
+    StockInsuficiente,
+    crear_pedido as crear_pedido_transaccional,
+)
 
 
 def registro_usuario(request):
@@ -66,14 +68,6 @@ def detalle_juego(request, juego_id):
     return render(request, "catalogo/detalle_juego.html", {"juego": juego})
 
 
-def _generar_codigo_pedido():
-    caracteres = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    while True:
-        codigo = "PED-" + "".join(secrets.choice(caracteres) for _ in range(8))
-        if not Pedido.objects.filter(codigo=codigo).exists():
-            return codigo
-
-
 @login_required
 def crear_pedido(request, juego_id):
     juego = get_object_or_404(
@@ -84,30 +78,23 @@ def crear_pedido(request, juego_id):
     if request.method == "POST":
         formulario = PedidoForm(request.POST)
         if formulario.is_valid():
-            with transaction.atomic():
-                juego_bloqueado = get_object_or_404(
-                    Juego.objects.select_for_update().select_related("categoria"),
-                    id=juego_id,
-                    disponible=True,
-                    stock__gt=0,
+            try:
+                pedido = crear_pedido_transaccional(
+                    usuario=request.user,
+                    juego_id=juego_id,
+                    datos_pedido=formulario.cleaned_data,
                 )
-                cantidad = formulario.cleaned_data["cantidad"]
-                if cantidad > juego_bloqueado.stock:
-                    formulario.add_error(
-                        "cantidad",
-                        "No hay suficiente stock para la cantidad solicitada.",
-                    )
-                else:
-                    pedido = formulario.save(commit=False)
-                    pedido.juego = juego_bloqueado
-                    pedido.usuario = request.user
-                    pedido.codigo = _generar_codigo_pedido()
-                    pedido.save()
-                    juego_bloqueado.stock -= cantidad
-                    juego_bloqueado.save(update_fields=["stock"])
-                    return redirect(
-                        "catalogo:comprobante_pedido", codigo=pedido.codigo
-                    )
+            except StockInsuficiente:
+                formulario.add_error(
+                    "cantidad",
+                    "No hay suficiente stock para la cantidad solicitada.",
+                )
+            except JuegoNoDisponible as error:
+                raise Http404("El juego ya no está disponible.") from error
+            else:
+                return redirect(
+                    "catalogo:comprobante_pedido", codigo=pedido.codigo
+                )
     else:
         formulario = PedidoForm()
 

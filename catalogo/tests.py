@@ -1,11 +1,13 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth.models import Group, Permission, User
+from django.db import IntegrityError
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.request import Request
-from rest_framework.test import APIRequestFactory, APITestCase
+from rest_framework.test import APIClient, APIRequestFactory, APITestCase
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.tokens import AccessToken
 
@@ -957,3 +959,274 @@ class JwtApiTests(APITestCase):
                 contenido = respuesta.content.decode()
                 self.assertNotIn(par.data["access"], contenido)
                 self.assertNotIn(par.data["refresh"], contenido)
+
+
+class PrivatePedidoApiTests(APITestCase):
+    password = "PedidoApi!StrongPassword42"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.categoria = Categoria.objects.create(nombre="API Pedidos")
+        cls.usuario = User.objects.create_user(
+            username="comprador_api",
+            password=cls.password,
+        )
+        cls.otro_usuario = User.objects.create_user(
+            username="otro_comprador_api",
+            password=cls.password,
+        )
+        cls.juego = Juego.objects.create(
+            categoria=cls.categoria,
+            nombre="Juego API pedidos",
+            descripcion="Juego disponible para pedidos API.",
+            imagen="juegos/api-pedidos.png",
+            precio=15000,
+            cantidad_jugadores=4,
+            edad_minima=8,
+            stock=5,
+            disponible=True,
+        )
+        cls.juego_no_disponible = Juego.objects.create(
+            categoria=cls.categoria,
+            nombre="Juego no disponible API pedidos",
+            descripcion="Juego no disponible para pedidos API.",
+            imagen="juegos/api-pedidos-agotado.png",
+            precio=10000,
+            cantidad_jugadores=2,
+            edad_minima=6,
+            stock=3,
+            disponible=False,
+        )
+
+    def setUp(self):
+        respuesta = self.client.post(
+            reverse("token_obtain_pair"),
+            {
+                "username": self.usuario.username,
+                "password": self.password,
+            },
+            format="json",
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {respuesta.data['access']}"
+        )
+
+    def datos_pedido(self, **cambios):
+        datos = {
+            "juego": self.juego.pk,
+            "nombre_cliente": "Comprador API",
+            "correo": "comprador.api@example.com",
+            "telefono": "+56 9 1234 5678",
+            "cantidad": 1,
+        }
+        datos.update(cambios)
+        return datos
+
+    def crear_pedido(self, usuario, codigo, **cambios):
+        datos = {
+            "usuario": usuario,
+            "juego": self.juego,
+            "nombre_cliente": "Cliente de prueba",
+            "correo": "cliente@example.com",
+            "telefono": "+56 9 1234 5678",
+            "cantidad": 1,
+            "codigo": codigo,
+        }
+        datos.update(cambios)
+        return Pedido.objects.create(**datos)
+
+    def test_sin_token_no_puede_listar_pedidos(self):
+        respuesta = APIClient().get(reverse("api-pedido-list"))
+
+        self.assertEqual(respuesta.status_code, 401)
+
+    def test_token_invalido_no_puede_listar_pedidos(self):
+        self.client.credentials(HTTP_AUTHORIZATION="Bearer token-invalido")
+
+        respuesta = self.client.get(reverse("api-pedido-list"))
+
+        self.assertEqual(respuesta.status_code, 401)
+
+    def test_token_expirado_no_puede_listar_pedidos(self):
+        token = AccessToken.for_user(self.usuario)
+        token.set_exp(lifetime=timedelta(seconds=-1))
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+        respuesta = self.client.get(reverse("api-pedido-list"))
+
+        self.assertEqual(respuesta.status_code, 401)
+
+    def test_usuario_lista_exclusivamente_sus_pedidos(self):
+        propio = self.crear_pedido(self.usuario, "PED-API00001")
+        ajeno = self.crear_pedido(
+            self.otro_usuario,
+            "PED-API00002",
+            correo="privado.ajeno@example.com",
+        )
+
+        respuesta = self.client.get(reverse("api-pedido-list"))
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(
+            [pedido["id"] for pedido in respuesta.data],
+            [propio.pk],
+        )
+        self.assertNotIn(ajeno.codigo, str(respuesta.data))
+        self.assertNotIn("privado.ajeno@example.com", str(respuesta.data))
+
+    def test_usuario_consulta_un_pedido_propio(self):
+        propio = self.crear_pedido(self.usuario, "PED-API00003")
+
+        respuesta = self.client.get(
+            reverse("api-pedido-detail", args=[propio.pk])
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.data["codigo"], propio.codigo)
+        self.assertEqual(respuesta.data["juego"]["id"], self.juego.pk)
+
+    def test_usuario_no_consulta_pedido_ajeno(self):
+        ajeno = self.crear_pedido(
+            self.otro_usuario,
+            "PED-API00004",
+            correo="correo.privado@example.com",
+        )
+
+        respuesta = self.client.get(
+            reverse("api-pedido-detail", args=[ajeno.pk])
+        )
+
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertNotIn(ajeno.codigo, str(respuesta.data))
+        self.assertNotIn("correo.privado@example.com", str(respuesta.data))
+
+    def test_usuario_autenticado_crea_pedido_y_se_descuenta_stock(self):
+        respuesta = self.client.post(
+            reverse("api-pedido-list"),
+            self.datos_pedido(cantidad=2),
+            format="json",
+        )
+
+        pedido = Pedido.objects.get()
+        self.assertEqual(respuesta.status_code, 201)
+        self.assertEqual(pedido.usuario, self.usuario)
+        self.assertEqual(pedido.juego, self.juego)
+        self.assertEqual(pedido.cantidad, 2)
+        self.assertTrue(pedido.codigo.startswith("PED-"))
+        self.assertEqual(respuesta.data["total"], 30000)
+        self.assertNotIn("usuario", respuesta.data)
+        self.assertEqual(
+            Juego.objects.get(pk=self.juego.pk).stock,
+            3,
+        )
+
+    def test_cliente_no_puede_enviar_propietario(self):
+        for campo in ("usuario", "usuario_id"):
+            with self.subTest(campo=campo):
+                respuesta = self.client.post(
+                    reverse("api-pedido-list"),
+                    self.datos_pedido(**{campo: self.otro_usuario.pk}),
+                    format="json",
+                )
+
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertEqual(Pedido.objects.count(), 0)
+                self.assertEqual(
+                    Juego.objects.get(pk=self.juego.pk).stock,
+                    5,
+                )
+
+    def test_stock_insuficiente_rechaza_pedido_sin_descontar(self):
+        Juego.objects.filter(pk=self.juego.pk).update(stock=1)
+
+        respuesta = self.client.post(
+            reverse("api-pedido-list"),
+            self.datos_pedido(cantidad=2),
+            format="json",
+        )
+
+        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(Pedido.objects.count(), 0)
+        self.assertEqual(Juego.objects.get(pk=self.juego.pk).stock, 1)
+
+    def test_juego_no_disponible_rechaza_pedido_sin_descontar(self):
+        respuesta = self.client.post(
+            reverse("api-pedido-list"),
+            self.datos_pedido(juego=self.juego_no_disponible.pk),
+            format="json",
+        )
+
+        self.assertEqual(respuesta.status_code, 404)
+        self.assertEqual(Pedido.objects.count(), 0)
+        self.assertEqual(
+            Juego.objects.get(pk=self.juego_no_disponible.pk).stock,
+            3,
+        )
+
+    def test_cantidad_invalida_rechaza_pedido_sin_descontar(self):
+        for cantidad in (0, 6):
+            with self.subTest(cantidad=cantidad):
+                respuesta = self.client.post(
+                    reverse("api-pedido-list"),
+                    self.datos_pedido(cantidad=cantidad),
+                    format="json",
+                )
+
+                self.assertEqual(respuesta.status_code, 400)
+                self.assertEqual(Pedido.objects.count(), 0)
+                self.assertEqual(
+                    Juego.objects.get(pk=self.juego.pk).stock,
+                    5,
+                )
+
+    def test_error_al_guardar_pedido_revierte_descuento_de_stock(self):
+        pedido_existente = self.crear_pedido(
+            self.usuario,
+            "PED-API00005",
+        )
+
+        with patch(
+            "catalogo.services._generar_codigo_pedido",
+            return_value=pedido_existente.codigo,
+        ):
+            with self.assertRaises(IntegrityError):
+                self.client.post(
+                    reverse("api-pedido-list"),
+                    self.datos_pedido(cantidad=2),
+                    format="json",
+                )
+
+        self.assertEqual(Pedido.objects.count(), 1)
+        self.assertEqual(Juego.objects.get(pk=self.juego.pk).stock, 5)
+
+    def test_put_patch_y_delete_son_rechazados(self):
+        pedido = self.crear_pedido(self.usuario, "PED-API00006")
+        url = reverse("api-pedido-detail", args=[pedido.pk])
+
+        for metodo in ("put", "patch", "delete"):
+            with self.subTest(metodo=metodo):
+                respuesta = getattr(self.client, metodo)(
+                    url,
+                    data={},
+                    format="json",
+                )
+                self.assertEqual(respuesta.status_code, 405)
+
+    def test_pedidos_historicos_no_aparecen_y_no_se_pueden_consultar(self):
+        historico = self.crear_pedido(
+            None,
+            "PED-API00007",
+            correo="historico@example.com",
+        )
+
+        listado = self.client.get(reverse("api-pedido-list"))
+        detalle = self.client.get(
+            reverse("api-pedido-detail", args=[historico.pk])
+        )
+
+        self.assertEqual(listado.status_code, 200)
+        self.assertNotIn(historico.codigo, str(listado.data))
+        self.assertNotIn("historico@example.com", str(listado.data))
+        self.assertEqual(detalle.status_code, 404)
+        self.assertIsNone(historico.usuario_id)

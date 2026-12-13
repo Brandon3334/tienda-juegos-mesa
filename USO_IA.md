@@ -27,7 +27,10 @@ La inteligencia artificial se utilizó por etapas:
 16. Validación de parámetros de consulta, pruebas de errores HTTP 400 y documentación.
 17. Autenticación JWT para la API con Simple JWT.
 18. Pruebas de emisión, expiración, renovación y compatibilidad con las sesiones Django.
-19. Documentación y revisión final.
+19. API privada de pedidos protegida por JWT y filtrada por propietario.
+20. Extracción del servicio transaccional de compra para reutilizar validaciones y stock entre HTML y API.
+21. Pruebas de privacidad, sobrestock, rollback y conservación de pedidos históricos.
+22. Documentación y revisión final.
 
 El proyecto no se construyó completo de una sola vez. Cada etapa fue comprobada antes de continuar y se realizaron commits después de cada avance estable. Los resultados se probaron manualmente y los errores se analizaron antes de realizar modificaciones.
 
@@ -52,6 +55,8 @@ El estudiante revisó el funcionamiento de las funcionalidades. Las contraseñas
 - Crear endpoints JSON de solo lectura para categorías y juegos, sin serializar pedidos ni usuarios.
 - Incorporar filtros combinables por categoría, disponibilidad y rango de precios, junto con búsqueda de nombre sin distinguir mayúsculas, validando consultas inválidas.
 - Configurar JWT para la API con access y refresh tokens, manteniendo separada la autenticación HTML con sesiones Django.
+- Implementar endpoints privados de pedidos que filtren por el usuario autenticado y asignen el propietario exclusivamente desde el token.
+- Reutilizar la lógica de compra del catálogo HTML mediante un servicio compartido y una actualización condicional de stock dentro de una transacción atómica.
 
 ## Código generado o apoyado por IA
 
@@ -88,6 +93,7 @@ La inteligencia artificial apoyó la creación o revisión de:
 - Pruebas de endpoints API públicos, formato JSON, respuestas 404 y rechazo de métodos de escritura.
 - Pruebas de filtros API individuales y combinados, búsqueda case-insensitive, parámetros inválidos, categoría inexistente y búsquedas sin resultados.
 - Pruebas de autenticación y renovación JWT, rechazo de credenciales/tokens inválidos o expirados, acceso público al catálogo y continuidad del inicio de sesión tradicional.
+- Pruebas de aislamiento de pedidos por usuario, compras JWT, rechazo de propietario enviado por el cliente, validación de stock/cantidad, rollback transaccional y exclusión de pedidos históricos.
 - Comprobación del historial Git.
 
 ## Limitaciones y decisiones

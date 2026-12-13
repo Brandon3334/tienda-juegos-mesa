@@ -1,6 +1,9 @@
+from collections.abc import Mapping
+
 from rest_framework import serializers
 
-from .models import Categoria, Juego
+from .forms import PedidoForm
+from .models import Categoria, Juego, Pedido
 
 
 MAX_FILTER_INTEGER = 2147483647
@@ -80,4 +83,53 @@ class JuegoSerializer(serializers.ModelSerializer):
             "disponible",
             "stock",
             "imagen",
+        )
+
+
+class PedidoCreateSerializer(serializers.Serializer):
+    juego = serializers.PrimaryKeyRelatedField(queryset=Juego.objects.all())
+
+    def to_internal_value(self, data):
+        if isinstance(data, Mapping):
+            allowed_fields = {"juego"}.union(PedidoForm.base_fields)
+            unknown_fields = set(data.keys()).difference(allowed_fields)
+            if unknown_fields:
+                raise serializers.ValidationError({
+                    field: "Este campo no está permitido."
+                    for field in sorted(unknown_fields)
+                })
+
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        formulario = PedidoForm(data=self.initial_data)
+        if not formulario.is_valid():
+            raise serializers.ValidationError(formulario.errors)
+
+        attrs["datos_pedido"] = formulario.cleaned_data
+        return attrs
+
+
+class PedidoJuegoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Juego
+        fields = ("id", "nombre")
+
+
+class PedidoSerializer(serializers.ModelSerializer):
+    juego = PedidoJuegoSerializer(read_only=True)
+    total = serializers.IntegerField(read_only=True)
+
+    class Meta:
+        model = Pedido
+        fields = (
+            "id",
+            "codigo",
+            "juego",
+            "nombre_cliente",
+            "correo",
+            "telefono",
+            "cantidad",
+            "fecha_hora",
+            "total",
         )
