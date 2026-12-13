@@ -246,6 +246,14 @@ class PedidoFlowTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.categoria = Categoria.objects.create(nombre="Pruebas")
+        cls.usuario = User.objects.create_user(
+            username="comprador_pruebas",
+            password="G4!T7r#vQ2zP9@kL5mN8",
+        )
+        cls.otro_usuario = User.objects.create_user(
+            username="otro_comprador",
+            password="G4!T7r#vQ2zP9@kL5mN8",
+        )
         cls.juego = Juego.objects.create(
             categoria=cls.categoria,
             nombre="Juego de prueba",
@@ -279,6 +287,9 @@ class PedidoFlowTests(TestCase):
             stock=2,
             disponible=False,
         )
+
+    def setUp(self):
+        self.client.force_login(self.usuario)
 
     def datos_formulario(self, cantidad=1):
         return {
@@ -321,6 +332,25 @@ class PedidoFlowTests(TestCase):
         )
         self.assertEqual(respuesta.status_code, 200)
 
+    def test_visitante_no_puede_crear_pedido(self):
+        cliente_anonimo = Client()
+        url_pedido = reverse("catalogo:crear_pedido", args=[self.juego.id])
+
+        respuesta_get = cliente_anonimo.get(url_pedido)
+        respuesta_post = cliente_anonimo.post(
+            url_pedido,
+            self.datos_formulario(),
+        )
+
+        self.assertEqual(respuesta_get.status_code, 302)
+        self.assertEqual(
+            respuesta_get.url,
+            f"{reverse('catalogo:iniciar_sesion')}?next={url_pedido}",
+        )
+        self.assertEqual(respuesta_post.status_code, 302)
+        self.assertEqual(Pedido.objects.count(), 0)
+        self.assertEqual(Juego.objects.get(id=self.juego.id).stock, 3)
+
     def test_juego_agotado_devuelve_404(self):
         respuesta = self.client.get(
             reverse("catalogo:crear_pedido", args=[self.juego_agotado.id])
@@ -345,8 +375,23 @@ class PedidoFlowTests(TestCase):
         ))
         self.assertEqual(Pedido.objects.count(), 1)
         self.assertEqual(Juego.objects.get(id=self.juego.id).stock, 1)
+        self.assertEqual(pedido.usuario, self.usuario)
         self.assertTrue(pedido.codigo.startswith("PED-"))
         self.assertLessEqual(len(pedido.codigo), 12)
+
+    def test_pedido_no_permite_manipular_usuario_propietario(self):
+        datos = self.datos_formulario()
+        datos["usuario"] = self.otro_usuario.pk
+
+        respuesta = self.client.post(
+            reverse("catalogo:crear_pedido", args=[self.juego.id]),
+            datos,
+        )
+
+        pedido = Pedido.objects.get()
+        self.assertEqual(respuesta.status_code, 302)
+        self.assertEqual(pedido.usuario, self.usuario)
+        self.assertNotEqual(pedido.usuario, self.otro_usuario)
 
     def test_no_permite_pedir_mas_que_el_stock(self):
         respuesta = self.client.post(

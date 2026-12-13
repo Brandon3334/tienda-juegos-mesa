@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.core.validators import MaxValueValidator, MinValueValidator
 
@@ -52,6 +53,14 @@ class Juego(models.Model):
 
 
 class Pedido(models.Model):
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="pedidos",
+        verbose_name="Usuario",
+    )
     juego = models.ForeignKey(
         Juego,
         on_delete=models.CASCADE,

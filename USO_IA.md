@@ -19,7 +19,9 @@ La inteligencia artificial se utilizó por etapas:
 8. Creación de datos e imágenes provisionales para las pruebas.
 9. Implementación del flujo de pedidos.
 10. Escritura y ejecución de pruebas.
-11. Documentación y revisión final.
+11. Registro de usuarios e inicio y cierre de sesión.
+12. Asociación de pedidos a usuarios autenticados y migración segura.
+13. Documentación y revisión final.
 
 El proyecto no se construyó completo de una sola vez. Cada etapa fue comprobada antes de continuar y se realizaron commits después de cada avance estable. Los resultados se probaron manualmente y los errores se analizaron antes de realizar modificaciones.
 
@@ -35,6 +37,10 @@ El estudiante revisó el funcionamiento de las funcionalidades. Las contraseñas
 - Implementar pedidos utilizando `transaction.atomic` y `select_for_update`.
 - Crear pruebas para validar cantidades, stock y comprobantes.
 - Comprobar que recargar el comprobante no duplique el pedido.
+- Implementar registro y autenticación con las herramientas de Django.
+- Proteger el cierre de sesión mediante POST y CSRF.
+- Asociar cada pedido al usuario autenticado sin aceptar un propietario enviado por el cliente.
+- Crear una migración que conserve los pedidos históricos sin atribuirlos a usuarios desconocidos.
 
 ## Código generado o apoyado por IA
 
@@ -63,6 +69,9 @@ La inteligencia artificial apoyó la creación o revisión de:
 - Pruebas de validación del pedido.
 - Verificación del descuento de stock.
 - Recarga del comprobante con F5.
+- Pruebas de registro, autenticación, cierre de sesión y protección CSRF.
+- Pruebas de compra autenticada, rechazo de visitantes y asociación del propietario.
+- Comprobación de que la migración conserva los pedidos existentes y el stock.
 - Comprobación del historial Git.
 
 ## Limitaciones y decisiones

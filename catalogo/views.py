@@ -1,5 +1,6 @@
 import secrets
 
+from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.shortcuts import redirect, render
 from django.db.models import Q
@@ -73,6 +74,7 @@ def _generar_codigo_pedido():
             return codigo
 
 
+@login_required
 def crear_pedido(request, juego_id):
     juego = get_object_or_404(
         Juego.objects.filter(disponible=True, stock__gt=0).select_related("categoria"),
@@ -98,6 +100,7 @@ def crear_pedido(request, juego_id):
                 else:
                     pedido = formulario.save(commit=False)
                     pedido.juego = juego_bloqueado
+                    pedido.usuario = request.user
                     pedido.codigo = _generar_codigo_pedido()
                     pedido.save()
                     juego_bloqueado.stock -= cantidad
