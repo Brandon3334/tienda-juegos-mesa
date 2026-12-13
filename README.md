@@ -175,15 +175,46 @@ SQLite no aplica bloqueos de fila con `select_for_update`; el servicio usa una a
    - Catálogo: <http://127.0.0.1:8000/>
    - Administración: <http://127.0.0.1:8000/admin/>
 
-## Variable de entorno opcional
+## Configuración por variables de entorno
 
-Para mantener una clave estable durante el desarrollo, se puede configurar en PowerShell:
+El proyecto lee la configuración desde variables del proceso; no carga archivos `.env` automáticamente. `.env.example` sirve como referencia y `.env` está excluido de Git. En PowerShell se pueden definir variables para la sesión actual así:
 
 ```powershell
+$env:DJANGO_ENV = "development"
+$env:DJANGO_DEBUG = "true"
 $env:DJANGO_SECRET_KEY = "REEMPLAZAR_POR_UNA_CLAVE_LOCAL_SEGURA"
+$env:DJANGO_ALLOWED_HOSTS = "localhost,127.0.0.1,[::1]"
 ```
 
-El valor mostrado es un ejemplo y debe reemplazarse localmente. No debe escribirse en el repositorio. Si no se configura, Django genera una clave temporal adecuada para la demostración local. En producción siempre debe configurarse una variable privada y estable.
+En desarrollo, el proyecto conserva valores locales seguros por defecto y genera una clave temporal si no se configura `DJANGO_SECRET_KEY`. Para producción se deben definir explícitamente:
+
+```powershell
+$env:DJANGO_ENV = "production"
+$env:DJANGO_DEBUG = "false"
+$env:DJANGO_SECRET_KEY = "CLAVE_PRIVADA_LARGA_Y_ESTABLE"
+$env:DJANGO_ALLOWED_HOSTS = "tienda.example.com"
+$env:DJANGO_CSRF_TRUSTED_ORIGINS = "https://tienda.example.com"
+$env:DJANGO_EMAIL_HOST = "smtp.example.com"
+$env:DJANGO_EMAIL_PORT = "587"
+$env:DJANGO_EMAIL_USERNAME = "CUENTA_SMTP"
+$env:DJANGO_EMAIL_PASSWORD = "CLAVE_SMTP"
+$env:DJANGO_EMAIL_USE_TLS = "true"
+$env:DJANGO_EMAIL_USE_SSL = "false"
+```
+
+La clave de Django, las credenciales SMTP y cualquier otro valor sensible deben configurarse en el entorno privado del servidor, nunca en Git. La clave debe permanecer estable para mantener válidos los tokens JWT. `DJANGO_ALLOWED_HOSTS` acepta nombres de host separados por comas, sin esquema, rutas ni `*`. `DJANGO_CSRF_TRUSTED_ORIGINS` acepta orígenes HTTPS; puede quedar vacío si el formulario se sirve desde el mismo origen.
+
+En producción, las cookies de sesión y CSRF son `Secure`, se redirige HTTP a HTTPS y se activa HSTS por un año. `SECURE_HSTS_INCLUDE_SUBDOMAINS` y `SECURE_HSTS_PRELOAD` se mantienen desactivados hasta confirmar que todos los subdominios usan HTTPS y que el dominio cumple los requisitos de preload. CSRF y sus validadores siguen activos. El backend de correo de desarrollo escribe en la consola; producción exige un host SMTP y usa SMTP con TLS por defecto.
+
+Los archivos estáticos de aplicaciones se recopilan en `staticfiles/`, ignorada por Git, mediante:
+
+```powershell
+python manage.py collectstatic --noinput
+```
+
+En un despliegue futuro, el servidor web o CDN deberá servir esa carpeta. No se ha configurado ni realizado el despliegue.
+
+Para validar la configuración de producción con variables privadas cargadas, ejecutar `python manage.py check --deploy`. Las advertencias sobre HSTS para subdominios y preload permanecen intencionalmente hasta verificar las condiciones indicadas arriba.
 
 ## Datos incluidos
 
@@ -211,7 +242,7 @@ Ejecutar:
 python manage.py test
 ```
 
-Actualmente existen 84 pruebas automatizadas para:
+Actualmente existen 91 pruebas automatizadas para:
 
 - Endpoints JSON públicos de categorías y juegos, filtros, búsqueda y validación de parámetros.
 - Emisión y renovación de tokens JWT, credenciales incorrectas, tokens inválidos/expirados y API pública.
@@ -232,6 +263,7 @@ Actualmente existen 84 pruebas automatizadas para:
 - Redirección al comprobante.
 - Prevención de duplicados.
 - Respuestas 404.
+- Configuración de seguridad por entorno, rechazo de hosts no permitidos y requisitos de producción.
 
 ## Git
 

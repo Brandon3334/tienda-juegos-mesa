@@ -13,23 +13,120 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 import os
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
+from django.core.exceptions import ImproperlyConfigured
 from django.core.management.utils import get_random_secret_key
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
+def _env_bool(name, default):
+    value = os.environ.get(name)
+    if value is None:
+        return default
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or get_random_secret_key()
+    normalized = value.strip().lower()
+    if normalized in {"1", "true", "yes", "on"}:
+        return True
+    if normalized in {"0", "false", "no", "off"}:
+        return False
+    raise ImproperlyConfigured(f"{name} debe ser un valor booleano.")
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
 
-ALLOWED_HOSTS = []
+def _env_int(name, default, minimum, maximum):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+
+    try:
+        parsed = int(value)
+    except ValueError as error:
+        raise ImproperlyConfigured(f"{name} debe ser un número entero.") from error
+    if not minimum <= parsed <= maximum:
+        raise ImproperlyConfigured(
+            f"{name} debe estar entre {minimum} y {maximum}."
+        )
+    return parsed
+
+
+def _env_list(name, default=()):
+    value = os.environ.get(name)
+    if value is None:
+        return list(default)
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
+ENVIRONMENT = os.environ.get("DJANGO_ENV", "development").strip().lower()
+if ENVIRONMENT not in {"development", "production"}:
+    raise ImproperlyConfigured(
+        "DJANGO_ENV debe ser 'development' o 'production'."
+    )
+
+IS_PRODUCTION = ENVIRONMENT == "production"
+DEBUG = _env_bool("DJANGO_DEBUG", default=not IS_PRODUCTION)
+if IS_PRODUCTION and DEBUG:
+    raise ImproperlyConfigured("DJANGO_DEBUG no puede ser True en producción.")
+
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "").strip()
+if IS_PRODUCTION and not SECRET_KEY:
+    raise ImproperlyConfigured(
+        "DJANGO_SECRET_KEY es obligatorio en producción."
+    )
+if not SECRET_KEY:
+    SECRET_KEY = get_random_secret_key()
+
+_LOCAL_HOSTS = ("localhost", "127.0.0.1", "[::1]")
+ALLOWED_HOSTS = _env_list(
+    "DJANGO_ALLOWED_HOSTS",
+    default=() if IS_PRODUCTION else _LOCAL_HOSTS,
+)
+if not IS_PRODUCTION and not ALLOWED_HOSTS:
+    ALLOWED_HOSTS = list(_LOCAL_HOSTS)
+if not ALLOWED_HOSTS and IS_PRODUCTION:
+    raise ImproperlyConfigured(
+        "DJANGO_ALLOWED_HOSTS debe definir hosts específicos en producción."
+    )
+if any("*" in host or "://" in host or "/" in host for host in ALLOWED_HOSTS):
+    raise ImproperlyConfigured(
+        "DJANGO_ALLOWED_HOSTS debe contener nombres de host específicos, sin URL ni '*'."
+    )
+
+CSRF_TRUSTED_ORIGINS = _env_list("DJANGO_CSRF_TRUSTED_ORIGINS")
+if IS_PRODUCTION:
+    for origin in CSRF_TRUSTED_ORIGINS:
+        parsed_origin = urlsplit(origin)
+        if (
+            parsed_origin.scheme != "https"
+            or not parsed_origin.netloc
+            or parsed_origin.username is not None
+            or parsed_origin.password is not None
+            or parsed_origin.path not in ("", "/")
+            or parsed_origin.query
+            or parsed_origin.fragment
+        ):
+            raise ImproperlyConfigured(
+                "DJANGO_CSRF_TRUSTED_ORIGINS solo acepta orígenes HTTPS válidos en producción."
+            )
+        try:
+            parsed_origin.port
+        except ValueError as error:
+            raise ImproperlyConfigured(
+                "DJANGO_CSRF_TRUSTED_ORIGINS contiene un puerto inválido."
+            ) from error
+
+SESSION_COOKIE_SECURE = IS_PRODUCTION
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SECURE = IS_PRODUCTION
+CSRF_COOKIE_SAMESITE = "Lax"
+SECURE_SSL_REDIRECT = IS_PRODUCTION
+SECURE_HSTS_SECONDS = 31536000 if IS_PRODUCTION else 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+SECURE_HSTS_PRELOAD = False
+SECURE_CONTENT_TYPE_NOSNIFF = True
+X_FRAME_OPTIONS = "DENY"
 
 
 # Application definition
@@ -120,7 +217,8 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/6.1/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
@@ -129,11 +227,40 @@ MEDIA_ROOT = BASE_DIR / "media"
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
-    },
-}
+if IS_PRODUCTION:
+    _smtp_host = os.environ.get("DJANGO_EMAIL_HOST", "").strip()
+    if not _smtp_host:
+        raise ImproperlyConfigured(
+            "DJANGO_EMAIL_HOST es obligatorio para el backend SMTP de producción."
+        )
+
+    _smtp_use_tls = _env_bool("DJANGO_EMAIL_USE_TLS", default=True)
+    _smtp_use_ssl = _env_bool("DJANGO_EMAIL_USE_SSL", default=False)
+    if _smtp_use_tls and _smtp_use_ssl:
+        raise ImproperlyConfigured(
+            "DJANGO_EMAIL_USE_TLS y DJANGO_EMAIL_USE_SSL no pueden ser True a la vez."
+        )
+    _smtp_port = _env_int(
+        "DJANGO_EMAIL_PORT",
+        default=465 if _smtp_use_ssl else (587 if _smtp_use_tls else 25),
+        minimum=1,
+        maximum=65535,
+    )
+    MAILERS = {
+        "default": {
+            "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
+            "OPTIONS": {
+                "host": _smtp_host,
+                "port": _smtp_port,
+                "username": os.environ.get("DJANGO_EMAIL_USERNAME") or None,
+                "password": os.environ.get("DJANGO_EMAIL_PASSWORD") or None,
+                "use_tls": _smtp_use_tls,
+                "use_ssl": _smtp_use_ssl,
+            },
+        },
+    }
+else:
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 REST_FRAMEWORK = {
     'DEFAULT_RENDERER_CLASSES': [
@@ -147,4 +274,5 @@ REST_FRAMEWORK = {
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=1),
+    'SIGNING_KEY': SECRET_KEY,
 }
